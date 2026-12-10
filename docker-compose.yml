@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alert_viewer}
+      POSTGRES_USER: ${POSTGRES_USER:-alert_viewer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alert_viewer}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alert_viewer} -d ${POSTGRES_DB:-alert_viewer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-alert_viewer}
+      DB_USER: ${POSTGRES_USER:-alert_viewer}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-alert_viewer}
+      SOURCE_RADCOM_URL: ${SOURCE_RADCOM_URL:-http://vmalert.example.internal:9093}
+      SOURCE_RADCOM_ENABLED: ${SOURCE_RADCOM_ENABLED:-true}
+      POLLER_INTERVAL: ${POLLER_INTERVAL:-PT30S}
+      RETENTION_ARCHIVE_TTL: ${RETENTION_ARCHIVE_TTL:-P90D}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:
