@@ -12,6 +12,7 @@
   let stats = $state<StatsResponse | null>(null);
   let syncing = $state(false);
   let selectedAlert = $state<AlertRecord | null>(null);
+  let selectedSourceId = $state('');
 
   // Состояние верхнего блока (Активные)
   let activeItems = $state<AlertRecord[]>([]);
@@ -20,7 +21,6 @@
   let activeStateFilter = $state<'OPEN' | AlertState>('OPEN');
   let activeSeverity = $state('');
   let activeEnv = $state('');
-  let activeSourceId = $state('');
   let activeSearch = $state('');
   let activeLabels = $state<string[]>([]);
 
@@ -63,7 +63,7 @@
     activeError = null;
     try {
       const res = await fetchActiveAlerts({
-        sourceId: activeSourceId || undefined,
+        sourceId: selectedSourceId || undefined,
         states: activeStateFilter === 'OPEN' ? ['ACTIVE', 'SUPPRESSED'] : [activeStateFilter],
         severities: activeSeverity ? [activeSeverity] : undefined,
         env: activeEnv || undefined,
@@ -84,6 +84,7 @@
     archiveError = null;
     try {
       archivePageData = await fetchArchiveAlerts({
+        sourceId: selectedSourceId || undefined,
         states: archiveState ? [archiveState] : undefined,
         severities: archiveSeverity ? [archiveSeverity] : undefined,
         env: archiveEnv || undefined,
@@ -147,7 +148,14 @@
     {stats}
     connectionMode={stream.mode}
     {layoutMode}
+    {selectedSourceId}
     {syncing}
+    onChangeSourceId={(id) => {
+      selectedSourceId = id;
+      archivePage = 0;
+      void loadActive();
+      void loadArchive();
+    }}
     onChangeLayout={(m) => (layoutMode = m)}
     onSyncAll={handleSyncAll}
   />
@@ -159,11 +167,9 @@
         loading={activeLoading}
         error={activeError}
         envs={stats?.envs ?? []}
-        sources={stats?.sources ?? []}
         selectedStateFilter={activeStateFilter}
         selectedSeverity={activeSeverity}
         selectedEnv={activeEnv}
-        selectedSourceId={activeSourceId}
         searchQuery={activeSearch}
         labelFilters={activeLabels}
         onChangeStateFilter={(v) => {
@@ -176,10 +182,6 @@
         }}
         onChangeEnv={(v) => {
           activeEnv = v;
-          void loadActive();
-        }}
-        onChangeSourceId={(v) => {
-          activeSourceId = v;
           void loadActive();
         }}
         onChangeSearch={(v) => {

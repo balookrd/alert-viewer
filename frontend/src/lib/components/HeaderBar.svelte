@@ -10,12 +10,23 @@
     stats: StatsResponse | null;
     connectionMode: ConnectionMode;
     layoutMode: LayoutMode;
+    selectedSourceId: string;
     syncing: boolean;
+    onChangeSourceId: (sourceId: string) => void;
     onChangeLayout: (mode: LayoutMode) => void;
     onSyncAll: () => void;
   }
 
-  let { stats, connectionMode, layoutMode, syncing, onChangeLayout, onSyncAll }: Props = $props();
+  let {
+    stats,
+    connectionMode,
+    layoutMode,
+    selectedSourceId,
+    syncing,
+    onChangeSourceId,
+    onChangeLayout,
+    onSyncAll
+  }: Props = $props();
 
   const errorSources = $derived(
     (stats?.sources ?? []).filter((s: SourceStatus) => s.syncState === 'ERROR')
@@ -62,6 +73,22 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-2">
+    {#if stats && stats.sources.length > 0}
+      <select
+        value={selectedSourceId}
+        onchange={(e) => onChangeSourceId(e.currentTarget.value)}
+        aria-label="Выбор кластера / источника"
+        class="cursor-pointer rounded-md border border-slate-700 bg-[#020617] px-2.5 py-1 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+      >
+        <option value="">Кластер: все ({stats.sources.filter((s) => s.enabled).length})</option>
+        {#each stats.sources as src}
+          <option value={src.id}>
+            {src.name} [{src.syncState}]
+          </option>
+        {/each}
+      </select>
+    {/if}
+
     {#if errorSources.length > 0}
       <span
         class="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2 py-1 text-xs text-red-300"

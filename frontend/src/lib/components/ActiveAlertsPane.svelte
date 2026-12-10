@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Search, Layers, X, Flame } from '@lucide/svelte';
-  import type { AlertRecord, AlertState, SourceStatus } from '../types';
+  import type { AlertRecord, AlertState } from '../types';
   import { formatDateTime, formatDuration } from '../format';
   import SeverityBadge from './SeverityBadge.svelte';
   import StateBadge from './StateBadge.svelte';
@@ -10,17 +10,14 @@
     loading: boolean;
     error: string | null;
     envs: string[];
-    sources: SourceStatus[];
     selectedStateFilter: 'OPEN' | AlertState;
     selectedSeverity: string;
     selectedEnv: string;
-    selectedSourceId: string;
     searchQuery: string;
     labelFilters: string[];
     onChangeStateFilter: (v: 'OPEN' | AlertState) => void;
     onChangeSeverity: (v: string) => void;
     onChangeEnv: (v: string) => void;
-    onChangeSourceId: (v: string) => void;
     onChangeSearch: (v: string) => void;
     onRemoveLabel: (label: string) => void;
     onAddLabel: (label: string) => void;
@@ -32,17 +29,14 @@
     loading,
     error,
     envs,
-    sources,
     selectedStateFilter,
     selectedSeverity,
     selectedEnv,
-    selectedSourceId,
     searchQuery,
     labelFilters,
     onChangeStateFilter,
     onChangeSeverity,
     onChangeEnv,
-    onChangeSourceId,
     onChangeSearch,
     onRemoveLabel,
     onAddLabel,
@@ -142,20 +136,6 @@
           <option value="">Env: все</option>
           {#each envs as env}
             <option value={env}>{env}</option>
-          {/each}
-        </select>
-      {/if}
-
-      {#if sources.length > 1}
-        <select
-          value={selectedSourceId}
-          onchange={(e) => onChangeSourceId(e.currentTarget.value)}
-          aria-label="Фильтр по источнику"
-          class="cursor-pointer rounded-md border border-slate-700 bg-[#020617] px-2 py-1 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
-        >
-          <option value="">Источник: все</option>
-          {#each sources as src}
-            <option value={src.id}>{src.name}</option>
           {/each}
         </select>
       {/if}
