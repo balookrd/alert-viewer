@@ -1,117 +1,133 @@
-# Дизайн-спецификация: Alert Viewer для vmalert
+# Дизайн-спецификация: Alert Viewer (Pull-модель для vmalert / Alertmanager API)
 
 **Дата:** 2026-12-10
 **Статус:** На согласовании
 
 ## 1. Назначение и границы системы
 
-`alert-viewer` — внутренний веб-сервис для приёма алертов от `vmalert` (напрямую по Alertmanager API или через Alertmanager Webhook), их дедуплицированного хранения в PostgreSQL, мониторинга активных инцидентов в реальном времени и поиска по историческому архиву.
+`alert-viewer` — внутренний веб-сервис, который периодически опрашивает `GET /api/v2/alerts` (Alertmanager / VictoriaMetrics Alertmanager API), сохраняет текущее состояние и историю инцидентов в PostgreSQL, отображает активные и засайленсенные (`suppressed`) алерты в реальном времени и предоставляет полнотекстовый/лейбловый поиск по архиву.
 
-В первую версию (MVP) **не входят**: аутентификация/RBAC, правила маршрутизации/нотификаций (Slack/Telegram), управление silence-правилами и дашборды метрик.
+Преимущество pull-модели: не требуется изменять конфигурацию `vmalert` или Alertmanager и настраивать обратные webhook-маршруты.
+
+В первую версию (MVP) **не входят**: аутентификация/RBAC, создание/удаление silence-правил в Alertmanager, маршрутизация уведомлений.
 
 ## 2. Технологический стек и структура репозитория
 
-Монорепозиторий с раздельной разработкой и контейнеризацией:
+Монорепозиторий:
 
-- **`backend/`** — Java 21, Spring Boot 3.4 (Gradle Kotlin DSL), Spring Web, Spring Data JPA, `NamedParameterJdbcTemplate` (для динамических фильтров по `JSONB` и полнотекстовому поиску), Flyway, PostgreSQL 16, Testcontainers.
+- **`backend/`** — Java 21, Spring Boot 3.4 (Gradle Kotlin DSL), Spring Web, `RestClient` (для опроса `/api/v2/alerts`), Spring Data JPA + `NamedParameterJdbcTemplate` (для `UPSERT` и динамических JSONB/FTS-запросов), Flyway, PostgreSQL 16, Testcontainers + MockWebServer.
 - **`frontend/`** — Svelte 5, TypeScript, Vite, Tailwind CSS.
-- **`docker-compose.yml`** — сервисы `postgres` (PostgreSQL 16), `backend` (Spring Boot JAR), `frontend` (Nginx, раздающий собранную статику Svelte и проксирующий `/api/**` на `backend`). В dev-режиме Vite dev-server проксирует `/api/**` на локальный `backend`.
+- **`docker-compose.yml`** — сервисы `postgres` (PostgreSQL 16), `backend` (Spring Boot JAR), `frontend` (Nginx, раздающий статику Svelte и проксирующий `/api/**` на `backend`). В dev-режиме Vite проксирует `/api/**` на локальный `backend`.
 
-## 3. Модель данных и миграции (PostgreSQL + Flyway)
+## 3. Конфигурация источников (`application.yml`)
 
-Используется единая таблица `alerts`, где одна строка соответствует одному инциденту — конкретному набору `labels` с определённым временем начала `starts_at`.
+```yaml
+app:
+  poller:
+    interval: PT30S
+    timeout: PT10S
+  retention:
+    enabled: true
+    archive-ttl: P90D
+    cleanup-cron: "0 0 * * * *"
+  sources:
+    - id: radcom-prod
+      name: "Radcom Prod"
+      base-url: "http://vmalert.example.internal:9093"
+      active: true
+      silenced: true
+      inhibited: true
+      unprocessed: false
+      filters:
+        - "env=radcom-prod"
+      enabled: true
+```
+
+Поддерживается любое количество источников в `app.sources` (с разными `base-url` и/или `filters`).
+
+## 4. Модель данных и миграции (PostgreSQL + Flyway)
+
+Используется единая таблица `alerts`, где одна строка соответствует одному инциденту в рамках конкретного источника — `(source_id, fingerprint, starts_at)`.
 
 ### Таблица `alerts`
 
 | Поле | Тип | Описание |
 | --- | --- | --- |
 | `id` | `BIGSERIAL PRIMARY KEY` | Суррогатный идентификатор инцидента |
-| `fingerprint` | `VARCHAR(64) NOT NULL` | SHA-256 hex от канонически отсортированных пар `key=value` из `labels` |
-| `alert_name` | `TEXT NOT NULL` | Значение `labels->>'alertname'` (или `'unknown'`, если отсутствует) |
-| `severity` | `TEXT NOT NULL DEFAULT 'unknown'` | Нормализованное в lower-case значение `labels->>'severity'` (или `'unknown'`) |
-| `status` | `VARCHAR(16) NOT NULL` | `FIRING` или `RESOLVED` |
-| `source_type` | `VARCHAR(16) NOT NULL` | `VMALERT_API` или `WEBHOOK` |
+| `source_id` | `VARCHAR(64) NOT NULL` | Идентификатор источника из `app.sources` |
+| `fingerprint` | `VARCHAR(64) NOT NULL` | Значение `fingerprint` из `/api/v2/alerts` (fallback: SHA-256 от отсортированных `labels`) |
+| `alert_name` | `TEXT NOT NULL` | `labels->>'alertname'` (или `'unknown'`) |
+| `severity` | `TEXT NOT NULL DEFAULT 'unknown'` | Lower-case значение из `labels->>'severity'` или `annotations->>'severity'` (иначе `'unknown'`) |
+| `env` | `TEXT` | `labels->>'env'` (для быстрой фильтрации) |
+| `alert_group` | `TEXT` | `labels->>'alertgroup'` (для группировки и фильтрации) |
+| `state` | `VARCHAR(16) NOT NULL` | `ACTIVE` (из `active`), `SUPPRESSED` (из `suppressed`), `RESOLVED` (пропал из снимка) |
+| `silenced_by` | `JSONB NOT NULL DEFAULT '[]'::jsonb` | Массив ID из `status.silencedBy` |
+| `inhibited_by` | `JSONB NOT NULL DEFAULT '[]'::jsonb` | Массив ID из `status.inhibitedBy` |
 | `labels` | `JSONB NOT NULL` | Полный набор меток алерта |
-| `annotations` | `JSONB NOT NULL DEFAULT '{}'::jsonb` | Аннотации алерта (`summary`, `description` и др.) |
-| `generator_url` | `TEXT` | Ссылка на выражение/источник в `vmalert` |
+| `annotations` | `JSONB NOT NULL DEFAULT '{}'::jsonb` | Аннотации (`summary`, `description`, `severity`, `mailto`, `notifType` и др.) |
+| `generator_url` | `TEXT` | Ссылка на правило в `vmalert` |
 | `starts_at` | `TIMESTAMPTZ NOT NULL` | Время начала инцидента |
-| `ends_at` | `TIMESTAMPTZ` | Ожидаемое/фактическое время окончания из входящего payload |
-| `last_seen_at` | `TIMESTAMPTZ NOT NULL` | Время последнего получения события по инциденту от источника |
-| `resolved_at` | `TIMESTAMPTZ` | Время перехода инцидента в статус `RESOLVED` |
-| `received_count` | `INTEGER NOT NULL DEFAULT 1` | Количество полученных обновлений/повторов инцидента |
+| `ends_at` | `TIMESTAMPTZ` | Время окончания из Alertmanager |
+| `source_updated_at` | `TIMESTAMPTZ` | Значение `updatedAt` из Alertmanager |
+| `last_seen_at` | `TIMESTAMPTZ NOT NULL` | Время последнего успешного опроса, в котором присутствовал алерт |
+| `resolved_at` | `TIMESTAMPTZ` | Время перевода инцидента в статус `RESOLVED` |
 | `search_vector` | `TSVECTOR GENERATED ALWAYS AS (...) STORED` | Полнотекстовый вектор по `alert_name`, `labels::text` и `annotations::text` |
 
 **Ограничения и индексы:**
-- `CONSTRAINT uq_alerts_fingerprint_starts_at UNIQUE (fingerprint, starts_at)`
-- `idx_alerts_active` — partial B-tree индекс `(severity, starts_at DESC) WHERE status = 'FIRING'`
+- `CONSTRAINT uq_alerts_source_fp_starts UNIQUE (source_id, fingerprint, starts_at)`
+- `idx_alerts_open` — partial B-tree индекс `(state, severity, starts_at DESC) WHERE state IN ('ACTIVE', 'SUPPRESSED')`
 - `idx_alerts_archive_starts_at` — B-tree индекс `(starts_at DESC, id DESC)`
-- `idx_alerts_labels_gin` — `GIN (labels jsonb_path_ops)` для фильтрации `@>` по лейблам
-- `idx_alerts_search_gin` — `GIN (search_vector)` для полнотекстового поиска
+- `idx_alerts_labels_gin` — `GIN (labels jsonb_path_ops)`
+- `idx_alerts_search_gin` — `GIN (search_vector)`
 
-## 4. Приём алертов, идемпотентность и жизненный цикл
+## 5. Механизм опроса (Pull-поллер) и жизненный цикл
 
-### 4.1. Эндпоинты приёма
-1. **`POST /api/v1/alerts` и `POST /api/v2/alerts`** (прямая интеграция с `vmalert`, формат Alertmanager API):
-   - Тело запроса: JSON-массив объектов `{ labels, annotations, startsAt, endsAt, generatorURL }`.
-   - Ответ: `200 OK` (или `202 Accepted` / `200` с `{"status":"success"}` для совместимости с `vmalert` и `v1`/`v2` клиентами — возвращаем `200 OK` с `{"status":"success"}`).
-   - Правило определения статуса:
-     - Если `endsAt` отсутствует, является нулевой датой (`0001-01-01T00:00:00Z` / год <= 1) или `endsAt > now`: статус **`FIRING`**.
-     - Если `endsAt <= now`: статус **`RESOLVED`**, `resolved_at = endsAt`.
-2. **`POST /api/v1/webhook`** (интеграция через Alertmanager Webhook):
-   - Тело запроса: `{ status, alerts: [{ status, labels, annotations, startsAt, endsAt, generatorURL, fingerprint }] }`.
-   - Для каждого элемента `alerts` используется явный `alert.status` (`firing` -> `FIRING`, `resolved` -> `RESOLVED`; при отсутствии берётся корневой `status`).
-   - При `RESOLVED` `resolved_at = endsAt` (если валиден и задан) иначе `now`.
+1. **Периодический опрос (`@Scheduled` по `app.poller.interval`)** и ручной триггер `POST /api/sources/{id}/sync`:
+   - Для каждого включённого источника формируется запрос `GET {base-url}/api/v2/alerts` с query-параметрами `active`, `silenced`, `inhibited`, `unprocessed` и повторяемыми `filter`.
+   - **Защита от сетевых сбоев:** если запрос завершился ошибкой (таймаут, 5xx, ошибка сети/парсинга), состояние алертов этого источника в БД **не изменяется** (ложный резолв исключён), фиксируется статус источника `ERROR` с текстом ошибки.
+2. **Сверка снимка (Reconciliation) в одной транзакции:**
+   - Все алерты из ответа сохраняются через `INSERT ... ON CONFLICT (source_id, fingerprint, starts_at) DO UPDATE`: обновляются `state` (`ACTIVE` / `SUPPRESSED`), `severity`, `silenced_by`, `inhibited_by`, `labels`, `annotations`, `generator_url`, `ends_at`, `source_updated_at`, `last_seen_at = syncTime`, `resolved_at = NULL`.
+   - Все открытые алерты этого `source_id` в БД (`state IN ('ACTIVE', 'SUPPRESSED')`), которые **не пришли** в текущем успешном снимке, переводятся в `state = 'RESOLVED'`, `resolved_at = syncTime`.
+   - После коммита транзакции изменения (новые, обновлённые и резолвнутые алерты, а также статус источника) публикуются в SSE-поток.
+3. **Archive Retention Job (`@Scheduled` по `app.retention.cleanup-cron`):**
+   - Удаляет записи со статусом `RESOLVED`, у которых `COALESCE(resolved_at, starts_at) < now - app.retention.archive-ttl`.
 
-### 4.2. Идемпотентный `UPSERT`
-- Для каждого алерта вычисляется `fingerprint = SHA-256` по отсортированным ключам `labels`.
-- Выполняется `INSERT ... ON CONFLICT (fingerprint, starts_at) DO UPDATE`:
-  - Обновляются `annotations`, `generator_url`, `ends_at`, `last_seen_at = now`, `received_count = alerts.received_count + 1`.
-  - Статус обновляется на `RESOLVED`, если пришло событие резолва; если инцидент уже `RESOLVED`, а приходит повторное `FIRING` с тем же `starts_at`, статус возвращается в `FIRING` и `resolved_at` очищается (`NULL`).
-- После фиксации транзакции публикуются доменные события в SSE-бродкастер (`alert-upsert` / `alert-resolved`).
-
-### 4.3. Фоновые планировщики
-- **Auto-Resolve Job (`@Scheduled`, по умолчанию каждые `30s`):**
-  - Переводит в `RESOLVED` все инциденты со статусом `FIRING`, у которых `last_seen_at < now - app.alerts.auto-resolve-timeout` (по умолчанию `PT5M`).
-  - Проставляет `resolved_at = now`, `ends_at = COALESCE(ends_at, now)` и публикует события `alert-resolved` в SSE.
-- **Archive Retention Job (`@Scheduled`, по умолчанию раз в час):**
-  - Удаляет инциденты со статусом `RESOLVED`, у которых `COALESCE(resolved_at, starts_at) < now - app.alerts.archive-retention` (по умолчанию `P90D`). При значении `PT0S` или отключении флага `app.alerts.retention-enabled=false` очистка не выполняется.
-
-## 5. REST & SSE API для фронтенда
+## 6. REST & SSE API для фронтенда
 
 - **`GET /api/alerts/active`**
-  - Параметры: `severity` (опц., список через запятую), `q` (полнотекстовый поиск), `label` (повторяемый параметр `key:value` или `key=value`), `sort` (`severity_desc` | `starts_at_desc` | `starts_at_asc`).
-  - Ответ: список активных инцидентов и сводные счётчики по `severity` (`countsBySeverity`, `total`).
+  - Параметры: `sourceId`, `state` (`ACTIVE` | `SUPPRESSED` | оба по умолчанию), `severity`, `env`, `q` (полнотекстовый поиск), `label` (повторяемый `key:value` или `key=value`), `sort` (`severity_desc` | `starts_at_desc` | `starts_at_asc`).
+  - Ответ: `items`, `countsBySeverity`, `countsByState` (`active`, `suppressed`), `total`.
 - **`GET /api/alerts/archive`**
-  - Параметры: `status` (`FIRING` | `RESOLVED` | все), `severity`, `from` (ISO-8601), `to` (ISO-8601), `q`, `label` (повторяемый `key:value`), `page` (default `0`), `size` (default `50`, max `200`).
+  - Параметры: `sourceId`, `state` (`ACTIVE` | `SUPPRESSED` | `RESOLVED` | все), `severity`, `env`, `from`, `to` (ISO-8601), `q`, `label` (повторяемый `key:value`), `page` (default `0`), `size` (default `50`, max `200`).
   - Ответ: `items`, `page`, `size`, `totalElements`, `totalPages`.
 - **`GET /api/alerts/{id}`**
-  - Ответ: полная карточка инцидента (404, если не найден).
+  - Полная карточка инцидента (`404`, если не найден).
+- **`GET /api/sources` и `POST /api/sources/{id}/sync`**
+  - Список настроенных источников со статусом последнего опроса (`OK` / `ERROR`, `lastSyncAt`, `lastError`, `lastAlertCount`) и ручной запуск опроса.
 - **`GET /api/alerts/stream`**
-  - `Content-Type: text/event-stream`.
-  - События: `connected`, `alert-upsert` (JSON инцидента), `alert-resolved` (JSON инцидента), `heartbeat` (каждые `15s` для удержания соединения за прокси).
+  - SSE-поток: `connected`, `sync-completed` (сводка обновления + статус источника), `heartbeat` (каждые `15s`). При событии `sync-completed` UI мягко обновляет активный список или применяет дельту.
 - **`GET /api/stats`**
-  - Ответ: `activeTotal`, `activeBySeverity`, `archiveTotal`, `topLabelKeys` (для подсказок фильтрации в UI).
+  - Сводка по открытым алертам, архиву, доступным `env` и популярным ключам `labels` для автодополнения фильтров.
 
-## 6. Фронтенд (Svelte 5)
+## 7. Фронтенд (Svelte 5)
 
-- **Навигация и шапка:**
-  - Индикатор состояния live-соединения (`Live SSE` / `Polling fallback`).
-  - Бейджи активных алертов по `severity` (`critical`, `warning`, `info`) с быстрым переходом/фильтрацией.
-  - Переключатель вкладок **Активные** и **Архив**.
+- **Шапка:**
+  - Сводка открытых алертов по `severity` (`critical`, `warning`, `info`) и состоянию (`Active` / `Suppressed`).
+  - Индикатор статуса опроса источников (`OK` / `Error`, время последнего синка) + кнопка **Sync now**.
+  - Индикатор live-соединения (`SSE` / `Polling fallback`) и переключатель **Активные** / **Архив**.
 - **Вкладка «Активные»:**
-  - Панель фильтров: поиск `q`, мультивыбор `severity`, добавление фильтров по лейблам (`key=value`), переключатель группировки по `alertname`.
-  - Таблица/список активных алертов: severity-бейдж, `alertname`, краткий `summary`/`description`, ключевые лейблы, время начала и живой счётчик длительности (`duration`).
-  - Боковая панель (drawer) или раскрываемая карточка с полным списком `labels`, `annotations`, `received_count`, `last_seen_at` и ссылкой `generatorURL`.
-  - Live-обновление через `EventSource('/api/alerts/stream')`; при разрыве — автоматический reconnect с экспоненциальной задержкой и временным fallback-polling раз в `10s`.
+  - Быстрые фильтры: `Active` / `Suppressed` / Все открытые, `severity`, `env`, источник, полнотекстовый поиск `q`, фильтры по лейблам (`key=value`), переключатель группировки по `alertgroup` / `alertname`.
+  - Строка алерта: `severity`-бейдж, статус (`ACTIVE` или `SUPPRESSED` с количеством silence), `alertname`, `instance`, `summary`, время начала и длительность.
+  - Боковая панель деталей (drawer): полные `labels`, `annotations` (с кликабельными ссылками на Dashboard / `generatorURL` и `mailto`), `silencedBy`, `fingerprint`, `startsAt`, `endsAt`, `lastSeenAt`.
 - **Вкладка «Архив»:**
-  - Фильтры: полнотекстовый поиск, диапазон дат (`from` / `to` + быстрые пресеты: `1h`, `24h`, `7d`, `30d`), статус (`ALL` / `FIRING` / `RESOLVED`), `severity`, лейблы `key=value`.
-  - Таблица результатов с пагинацией, отображением статуса, начала, окончания, длительности инцидента и просмотром деталей в боковой панели.
+  - Полнотекстовый поиск, диапазон дат (`from` / `to` + пресеты `1h`, `24h`, `7d`, `30d`), `state`, `severity`, `env`, `label=key:value`.
+  - Таблица с пагинацией, длительностью каждого инцидента и открытием карточки деталей.
 
-## 7. Обработка ошибок и тестирование
+## 8. Обработка ошибок и тестирование
 
-- Единый `@RestControllerAdvice` с форматом `ProblemDetail` (RFC 7807) для невалидных запросов (`400`), отсутствующих записей (`404`) и внутренних ошибок (`500`).
-- Некорректные временные метки (`0001-01-01T00:00:00Z` от Go `time.Time` zero value) безопасно нормализуются в `NULL` при парсинге.
+- Единый `@RestControllerAdvice` с `ProblemDetail` (RFC 7807).
+- Безопасный парсинг дат (`0001-01-01T00:00:00Z` -> `NULL`).
 - **Тестирование:**
-  - Unit-тесты: вычисление `fingerprint`, парсинг форматов `vmalert` и `webhook`, правила статуса `FIRING`/`RESOLVED`.
-  - Интеграционные тесты (Spring Boot + Testcontainers PostgreSQL): миграция Flyway, идемпотентный `UPSERT`, поиск по `JSONB` и `tsvector`, `Auto-Resolve` и `Retention` джобы, SSE-поток.
-  - Frontend: проверка сборки TypeScript / Svelte (`npm run check`, `npm run build`).
+  - Unit-тесты: маппинг `/api/v2/alerts` DTO, извлечение `severity` из `labels`/`annotations`, расчёт fallback `fingerprint`.
+  - Интеграционные тесты (Spring Boot + Testcontainers PostgreSQL + MockWebServer): опрос `/api/v2/alerts`, появление `ACTIVE`/`SUPPRESSED`, авто-резолв при исчезновении из снимка, защита от ложного резолва при ошибке источника, поиск по `JSONB` и `tsvector`, `Retention` джоба.
+  - Frontend: `npm run check`, `npm run build`.
