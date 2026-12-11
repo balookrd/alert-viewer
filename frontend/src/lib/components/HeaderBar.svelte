@@ -33,11 +33,15 @@
     onSyncAll
   }: Props = $props();
 
+  const historyEnabled = $derived(stats?.historyEnabled ?? false);
+  const enabledSources = $derived(
+    (stats?.sources ?? []).filter((s: SourceStatus) => s.enabled)
+  );
   const errorSources = $derived(
-    (stats?.sources ?? []).filter((s: SourceStatus) => s.syncState === 'ERROR')
+    enabledSources.filter((s: SourceStatus) => s.syncState === 'ERROR')
   );
   const lastSync = $derived.by(() => {
-    const times = (stats?.sources ?? [])
+    const times = enabledSources
       .map((s) => s.lastSyncAt)
       .filter((t): t is string => Boolean(t));
     if (times.length === 0) return null;
@@ -70,28 +74,45 @@
         <span class="inline-flex items-center gap-1.5 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 font-mono text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-300">
           Suppressed: <strong>{stats.suppressedTotal}</strong>
         </span>
-        <span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2 py-1 font-mono text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
-          Архив: <strong>{stats.archiveTotal}</strong>
-        </span>
+        {#if stats.historyEnabled}
+          <span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2 py-1 font-mono text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
+            Архив: <strong>{stats.archiveTotal}</strong>
+          </span>
+        {:else}
+          <span
+            class="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 font-mono text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+            title="Режим без базы данных: хранение только в памяти"
+          >
+            Без БД
+          </span>
+        {/if}
       </div>
     {/if}
   </div>
 
   <div class="flex flex-wrap items-center gap-2">
-    {#if stats && stats.sources.length > 0}
+    {#if enabledSources.length > 1}
       <select
         value={selectedSourceId}
         onchange={(e) => onChangeSourceId(e.currentTarget.value)}
         aria-label="Выбор кластера / источника"
         class="cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-[#020617] dark:text-slate-200"
       >
-        <option value="">Кластер: все ({stats.sources.filter((s) => s.enabled).length})</option>
-        {#each stats.sources as src}
+        <option value="">Кластер: все ({enabledSources.length})</option>
+        {#each enabledSources as src}
           <option value={src.id}>
             {src.name} [{src.syncState}]
           </option>
         {/each}
       </select>
+    {:else if enabledSources.length === 1}
+      <span
+        class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-700 dark:border-slate-700 dark:bg-[#020617] dark:text-slate-300"
+        title={enabledSources[0].baseUrl}
+      >
+        {enabledSources[0].name}
+        <span class="text-slate-400 dark:text-slate-500">[{enabledSources[0].syncState}]</span>
+      </span>
     {/if}
 
     {#if errorSources.length > 0}
@@ -130,41 +151,43 @@
       Sync now
     </button>
 
-    <div class="flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-[#020617]" role="group" aria-label="Режим отображения">
-      <button
-        type="button"
-        onclick={() => onChangeLayout('split')}
-        class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'split'
-          ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
-          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
-        title="Разделить экран (50/50)"
-      >
-        <Columns2 class="h-3.5 w-3.5 rotate-90" />
-        Split
-      </button>
-      <button
-        type="button"
-        onclick={() => onChangeLayout('active-only')}
-        class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'active-only'
-          ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
-          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
-        title="Только активные алерты"
-      >
-        <PanelTop class="h-3.5 w-3.5" />
-        Активные
-      </button>
-      <button
-        type="button"
-        onclick={() => onChangeLayout('archive-only')}
-        class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'archive-only'
-          ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
-          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
-        title="Только история"
-      >
-        <PanelBottom class="h-3.5 w-3.5" />
-        История
-      </button>
-    </div>
+    {#if historyEnabled}
+      <div class="flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-[#020617]" role="group" aria-label="Режим отображения">
+        <button
+          type="button"
+          onclick={() => onChangeLayout('split')}
+          class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'split'
+            ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
+            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
+          title="Разделить экран (50/50)"
+        >
+          <Columns2 class="h-3.5 w-3.5 rotate-90" />
+          Split
+        </button>
+        <button
+          type="button"
+          onclick={() => onChangeLayout('active-only')}
+          class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'active-only'
+            ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
+            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
+          title="Только активные алерты"
+        >
+          <PanelTop class="h-3.5 w-3.5" />
+          Активные
+        </button>
+        <button
+          type="button"
+          onclick={() => onChangeLayout('archive-only')}
+          class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'archive-only'
+            ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
+            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
+          title="Только история"
+        >
+          <PanelBottom class="h-3.5 w-3.5" />
+          История
+        </button>
+      </div>
+    {/if}
 
     <button
       type="button"

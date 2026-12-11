@@ -5,7 +5,7 @@ import com.alertviewer.domain.AlertState;
 import com.alertviewer.repository.ActiveAlertsResult;
 import com.alertviewer.repository.AlertFilter;
 import com.alertviewer.repository.AlertPage;
-import com.alertviewer.repository.AlertRepository;
+import com.alertviewer.repository.AlertStorage;
 import com.alertviewer.sse.AlertSseBroadcaster;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,11 +27,11 @@ import java.util.Map;
 @RequestMapping("/api/alerts")
 public class AlertController {
 
-    private final AlertRepository alertRepository;
+    private final AlertStorage alertStorage;
     private final AlertSseBroadcaster sseBroadcaster;
 
-    public AlertController(AlertRepository alertRepository, AlertSseBroadcaster sseBroadcaster) {
-        this.alertRepository = alertRepository;
+    public AlertController(AlertStorage alertStorage, AlertSseBroadcaster sseBroadcaster) {
+        this.alertStorage = alertStorage;
         this.sseBroadcaster = sseBroadcaster;
     }
 
@@ -57,7 +57,7 @@ public class AlertController {
                 null,
                 sort
         );
-        return alertRepository.findActive(filter);
+        return alertStorage.queryActive(filter);
     }
 
     @GetMapping("/archive")
@@ -88,12 +88,12 @@ public class AlertController {
                 to,
                 null
         );
-        return alertRepository.findArchive(filter, page, size);
+        return alertStorage.queryArchive(filter, page, size);
     }
 
     @GetMapping("/{id}")
     public AlertRecord getById(@PathVariable long id) {
-        return alertRepository.findById(id)
+        return alertStorage.loadById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert not found: " + id));
     }
 

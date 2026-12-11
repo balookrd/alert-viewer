@@ -1,0 +1,21 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      STORAGE_MODE: memory
+      RETENTION_ENABLED: "false"
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/config/sources.yml
+      POLLER_INTERVAL: ${POLLER_INTERVAL:-PT30S}
+    volumes:
+      - ${SOURCES_CONFIG:-./config/sources.yml}:/config/sources.yml:ro
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"

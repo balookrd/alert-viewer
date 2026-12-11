@@ -50,6 +50,7 @@ export interface SourceStatus {
 }
 
 export interface StatsResponse {
+  historyEnabled: boolean;
   activeTotal: number;
   suppressedTotal: number;
   openTotal: number;

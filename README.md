@@ -1,56 +1,76 @@
 # Alert Viewer
 
-Web application for polling alerts from VictoriaMetrics / Alertmanager (`/api/v2/alerts`), storing deduplicated alert incidents in PostgreSQL, and inspecting both active/suppressed alerts and historical archive on a single split-view screen.
+Web application for polling alerts from VictoriaMetrics / Alertmanager (`/api/v2/alerts`), storing deduplicated alert incidents in PostgreSQL (or running statelessly in memory), and inspecting active/suppressed alerts alongside historical archive.
 
 [Русская версия](README.ru.md)
 
 ## Architecture
 
-- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Flyway, PostgreSQL 16 (`JSONB` + `GIN` + `tsvector`), scheduled pull-poller for `/api/v2/alerts`, SSE stream (`/api/alerts/stream`), archive retention job.
-- **Frontend (`frontend/`)**: Svelte 5, TypeScript, Vite, Tailwind CSS. Top pane displays active/suppressed alerts with live duration; bottom pane displays searchable archive history; slide-over drawer shows full labels, annotations, `silencedBy`, and `generatorURL`.
+- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Flyway, PostgreSQL 16 (`JSONB` + `GIN` + `tsvector`), scheduled pull-poller for `/api/v2/alerts`, SSE stream (`/api/alerts/stream`), archive retention job. Supports a database-free `memory` storage mode (`STORAGE_MODE=memory`) that disables JDBC/Flyway auto-configuration and keeps only the latest snapshot in memory.
+- **Frontend (`frontend/`)**: Svelte 5, TypeScript, Vite, Tailwind CSS. Top pane displays active/suppressed alerts with live duration; bottom pane displays searchable archive history; slide-over drawer shows full labels, annotations, `silencedBy`, and `generatorURL`. When `historyEnabled` is `false` (`memory` mode), the archive pane and layout switcher are hidden and active alerts occupy the full viewport.
 
 ## Quick Start (Docker Compose)
+
+### With PostgreSQL (default, full history)
 
 ```bash
 docker compose up --build
 ```
 
+### Without Database (stateless, active alerts only)
+
+```bash
+docker compose -f docker-compose.stateless.yml up --build
+```
+
 - UI: http://localhost:3000
 - Backend API: http://localhost:8080
 
-## Configuration (`backend/src/main/resources/application.yml`)
+## External Sources Configuration (`config/sources.yml`)
+
+Alert sources are configured outside the backend image in [`config/sources.yml`](config/sources.yml) and mounted into the container via `SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/config/sources.yml`. To use another file without rebuilding images:
+
+```bash
+SOURCES_CONFIG=/path/to/sources.yml docker compose -f docker-compose.stateless.yml up -d
+```
 
 ```yaml
 app:
-  poller:
-    interval: PT30S
-    timeout: PT10S
-  retention:
-    enabled: true
-    archive-ttl: P90D
   sources:
+    - id: k3s-ugreen
+      name: "k3s / UGREEN"
+      base-url: https://alertmanager.k3s.beerloga.su
+      active: true
+      silenced: true
+      inhibited: true
+      unprocessed: false
+      filters: []
+      enabled: true
     - id: radcom-prod
       name: "Radcom Prod"
-      base-url: "http://vmalert.example.internal:9093"
+      base-url: http://vmalert.example.internal:9093
       active: true
       silenced: true
       inhibited: true
       unprocessed: false
       filters:
         - "env=radcom-prod"
-      enabled: true
+      enabled: false
 ```
+
+After editing `config/sources.yml`, apply changes with `docker compose restart backend` (no rebuild required).
 
 ## Development
 
 ```bash
-# Start PostgreSQL
+# 1a. Full mode with PostgreSQL
 docker compose up -d postgres
+cd backend && SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:../config/sources.yml ./gradlew bootRun
 
-# Run Backend
-cd backend && ./gradlew bootRun
+# 1b. Stateless mode without PostgreSQL
+cd backend && STORAGE_MODE=memory SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:../config/sources.yml ./gradlew bootRun
 
-# Run Frontend
+# 2. Run Frontend
 cd frontend && npm install && npm run dev
 ```
 

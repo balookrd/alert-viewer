@@ -1,0 +1,21 @@
+app:
+  sources:
+    - id: k3s-ugreen
+      name: "k3s / UGREEN"
+      base-url: https://alertmanager.k3s.beerloga.su
+      active: true
+      silenced: true
+      inhibited: true
+      unprocessed: false
+      filters: []
+      enabled: true
+    - id: radcom-prod
+      name: "Radcom Prod"
+      base-url: http://vmalert.example.internal:9093
+      active: true
+      silenced: true
+      inhibited: true
+      unprocessed: false
+      filters:
+        - "env=radcom-prod"
+      enabled: false

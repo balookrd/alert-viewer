@@ -18,6 +18,8 @@
   let theme = $state<ThemeMode>(readInitialTheme());
   let layoutMode = $state<LayoutMode>('split');
   let stats = $state<StatsResponse | null>(null);
+  let statsLoaded = $state(false);
+  const historyEnabled = $derived(stats ? stats.historyEnabled : statsLoaded);
   let syncing = $state(false);
   let selectedAlert = $state<AlertRecord | null>(null);
   let selectedSourceId = $state('');
@@ -60,9 +62,17 @@
 
   async function loadStats() {
     try {
-      stats = await fetchStats();
+      const nextStats = await fetchStats();
+      stats = nextStats;
+      statsLoaded = true;
+      if (!nextStats.historyEnabled && layoutMode !== 'active-only') {
+        layoutMode = 'active-only';
+      }
+      if (selectedSourceId && !nextStats.sources.some((s) => s.enabled && s.id === selectedSourceId)) {
+        selectedSourceId = '';
+      }
     } catch {
-      // stats errors are non-fatal
+      statsLoaded = true;
     }
   }
 
@@ -112,7 +122,9 @@
   function refreshAll() {
     void loadStats();
     void loadActive();
-    void loadArchive();
+    if (historyEnabled) {
+      void loadArchive();
+    }
   }
 
   async function handleSyncAll() {
@@ -133,7 +145,7 @@
       activeLabels = [...activeLabels, token];
       void loadActive();
     }
-    if (!archiveLabels.includes(token)) {
+    if (historyEnabled && !archiveLabels.includes(token)) {
       archiveLabels = [...archiveLabels, token];
       archivePage = 0;
       void loadArchive();
@@ -158,7 +170,12 @@
   });
 
   onMount(() => {
-    refreshAll();
+    void (async () => {
+      await Promise.all([loadStats(), loadActive()]);
+      if (historyEnabled) {
+        void loadArchive();
+      }
+    })();
     return () => stream.destroy();
   });
 </script>
@@ -175,15 +192,22 @@
       selectedSourceId = id;
       archivePage = 0;
       void loadActive();
-      void loadArchive();
+      if (historyEnabled) {
+        void loadArchive();
+      }
     }}
-    onChangeLayout={(m) => (layoutMode = m)}
+    onChangeLayout={(m) => {
+      layoutMode = m;
+      if (m !== 'active-only' && historyEnabled && !archivePageData) {
+        void loadArchive();
+      }
+    }}
     onToggleTheme={toggleTheme}
     onSyncAll={handleSyncAll}
   />
 
   <main class="flex min-h-0 flex-1 flex-col">
-    {#if layoutMode !== 'archive-only'}
+    {#if !historyEnabled || layoutMode !== 'archive-only'}
       <ActiveAlertsPane
         items={activeItems}
         loading={activeLoading}
@@ -225,7 +249,7 @@
       />
     {/if}
 
-    {#if layoutMode !== 'active-only'}
+    {#if statsLoaded && historyEnabled && layoutMode !== 'active-only'}
       <ArchiveAlertsPane
         pageData={archivePageData}
         loading={archiveLoading}

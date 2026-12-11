@@ -3,7 +3,8 @@ package com.alertviewer.api;
 import com.alertviewer.poller.SourceStatus;
 import com.alertviewer.poller.SourceStatusRegistry;
 import com.alertviewer.repository.AlertFilter;
-import com.alertviewer.repository.AlertRepository;
+import com.alertviewer.repository.AlertStorage;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,24 +16,31 @@ import java.util.Map;
 @RequestMapping("/api/stats")
 public class StatsController {
 
-    private final AlertRepository alertRepository;
+    private final AlertStorage alertStorage;
     private final SourceStatusRegistry statusRegistry;
+    private final boolean historyEnabled;
 
-    public StatsController(AlertRepository alertRepository, SourceStatusRegistry statusRegistry) {
-        this.alertRepository = alertRepository;
+    public StatsController(
+            AlertStorage alertStorage,
+            SourceStatusRegistry statusRegistry,
+            @Value("${app.storage.mode:postgres}") String storageMode
+    ) {
+        this.alertStorage = alertStorage;
         this.statusRegistry = statusRegistry;
+        this.historyEnabled = !"memory".equalsIgnoreCase(storageMode);
     }
 
     @GetMapping
     public StatsResponse stats() {
-        var activeResult = alertRepository.findActive(new AlertFilter(null, null, null, null, null, null, null, null, null));
+        var activeResult = alertStorage.queryActive(new AlertFilter(null, null, null, null, null, null, null, null, null));
         long activeCount = activeResult.countsByState().getOrDefault("ACTIVE", 0L);
         long suppressedCount = activeResult.countsByState().getOrDefault("SUPPRESSED", 0L);
-        long archiveTotal = alertRepository.countAll();
-        List<String> envs = alertRepository.findDistinctEnvs();
+        long archiveTotal = historyEnabled ? alertStorage.totalAlertCount() : 0L;
+        List<String> envs = alertStorage.listEnvironments();
         List<SourceStatus> sources = statusRegistry.getAll();
 
         return new StatsResponse(
+                historyEnabled,
                 activeCount,
                 suppressedCount,
                 activeResult.total(),
@@ -44,6 +52,7 @@ public class StatsController {
     }
 
     public record StatsResponse(
+            boolean historyEnabled,
             long activeTotal,
             long suppressedTotal,
             long openTotal,

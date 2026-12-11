@@ -5,10 +5,12 @@ import com.alertviewer.domain.AlertState;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -21,7 +23,8 @@ import java.util.Optional;
 import java.util.Set;
 
 @Repository
-public class AlertRepository {
+@ConditionalOnProperty(name = "app.storage.mode", havingValue = "postgres", matchIfMissing = true)
+public class AlertRepository implements AlertStorage {
 
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> STRING_MAP_TYPE = new TypeReference<>() {};
@@ -221,6 +224,44 @@ public class AlertRepository {
     public long countAll() {
         Long count = jdbc.queryForObject("SELECT COUNT(*) FROM alerts", Map.of(), Long.class);
         return count == null ? 0L : count;
+    }
+
+    @Override
+    @Transactional
+    public SyncOutcome reconcileSnapshot(String sourceId, List<AlertRecord> snapshot, Instant syncTime) {
+        upsertBatch(snapshot);
+        int resolved = resolveMissing(sourceId, snapshot, syncTime);
+        return new SyncOutcome(snapshot.size(), resolved);
+    }
+
+    @Override
+    public ActiveAlertsResult queryActive(AlertFilter filter) {
+        return findActive(filter);
+    }
+
+    @Override
+    public AlertPage queryArchive(AlertFilter filter, int page, int size) {
+        return findArchive(filter, page, size);
+    }
+
+    @Override
+    public Optional<AlertRecord> loadById(long id) {
+        return findById(id);
+    }
+
+    @Override
+    public List<String> listEnvironments() {
+        return findDistinctEnvs();
+    }
+
+    @Override
+    public long totalAlertCount() {
+        return countAll();
+    }
+
+    @Override
+    public int purgeResolvedBefore(Instant cutoff) {
+        return deleteResolvedOlderThan(cutoff);
     }
 
     public int deleteResolvedOlderThan(Instant cutoff) {

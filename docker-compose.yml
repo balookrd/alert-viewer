@@ -22,15 +22,15 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      STORAGE_MODE: ${STORAGE_MODE:-postgres}
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/config/sources.yml
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-alert_viewer}
       DB_USER: ${POSTGRES_USER:-alert_viewer}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-alert_viewer}
-      SOURCE_K3S_URL: ${SOURCE_K3S_URL:-https://alertmanager.k3s.beerloga.su}
-      SOURCE_K3S_ENABLED: ${SOURCE_K3S_ENABLED:-true}
-      SOURCE_RADCOM_URL: ${SOURCE_RADCOM_URL:-http://vmalert.example.internal:9093}
-      SOURCE_RADCOM_ENABLED: ${SOURCE_RADCOM_ENABLED:-false}
       POLLER_INTERVAL: ${POLLER_INTERVAL:-PT30S}
       RETENTION_ARCHIVE_TTL: ${RETENTION_ARCHIVE_TTL:-P90D}
+    volumes:
+      - ${SOURCES_CONFIG:-./config/sources.yml}:/config/sources.yml:ro
     ports:
       - "8080:8080"
 

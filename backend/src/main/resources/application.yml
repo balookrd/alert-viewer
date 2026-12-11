@@ -22,6 +22,8 @@ management:
         include: health,info
 
 app:
+  storage:
+    mode: ${STORAGE_MODE:postgres}
   poller:
     interval: ${POLLER_INTERVAL:PT30S}
     timeout: ${POLLER_TIMEOUT:PT10S}
@@ -30,23 +32,4 @@ app:
     enabled: ${RETENTION_ENABLED:true}
     archive-ttl: ${RETENTION_ARCHIVE_TTL:P90D}
     cleanup-cron: ${RETENTION_CLEANUP_CRON:0 0 * * * *}
-  sources:
-    - id: k3s-ugreen
-      name: "k3s / UGREEN"
-      base-url: ${SOURCE_K3S_URL:https://alertmanager.k3s.beerloga.su}
-      active: true
-      silenced: true
-      inhibited: true
-      unprocessed: false
-      filters: []
-      enabled: ${SOURCE_K3S_ENABLED:true}
-    - id: radcom-prod
-      name: "Radcom Prod"
-      base-url: ${SOURCE_RADCOM_URL:http://vmalert.example.internal:9093}
-      active: true
-      silenced: true
-      inhibited: true
-      unprocessed: false
-      filters:
-        - "env=radcom-prod"
-      enabled: ${SOURCE_RADCOM_ENABLED:false}
+  sources: []
