@@ -1,24 +1,18 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Fira Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  --color-bg: #020617;
-  --color-surface: #0F172A;
-  --color-surface-elevated: #1E293B;
-  --color-border: #334155;
-  --color-foreground: #F8FAFC;
-  --color-muted: #94A3B8;
-  --color-accent: #22C55E;
-  --color-destructive: #EF4444;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   font-family: var(--font-sans);
-  background-color: var(--color-bg);
-  color: var(--color-foreground);
+}
+
+:root.dark {
+  color-scheme: dark;
 }
 
 /* Тонкие скроллбары для плотного dashboard UI */
@@ -28,15 +22,27 @@
 }
 
 ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+:root.dark ::-webkit-scrollbar-track {
   background: #020617;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #cbd5e1;
   border-radius: 4px;
 }
 
+:root.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
 ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+:root.dark ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
 

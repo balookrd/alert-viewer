@@ -1,19 +1,22 @@
 <script lang="ts">
-  import { Activity, RefreshCw, Columns2, PanelTop, PanelBottom, AlertTriangle } from '@lucide/svelte';
+  import { Activity, RefreshCw, Columns2, PanelTop, PanelBottom, AlertTriangle, Sun, Moon } from '@lucide/svelte';
   import type { SourceStatus, StatsResponse } from '../types';
   import type { ConnectionMode } from '../sse.svelte';
   import { formatDateTime } from '../format';
 
   export type LayoutMode = 'split' | 'active-only' | 'archive-only';
+  export type ThemeMode = 'dark' | 'light';
 
   interface Props {
     stats: StatsResponse | null;
     connectionMode: ConnectionMode;
     layoutMode: LayoutMode;
+    theme: ThemeMode;
     selectedSourceId: string;
     syncing: boolean;
     onChangeSourceId: (sourceId: string) => void;
     onChangeLayout: (mode: LayoutMode) => void;
+    onToggleTheme: () => void;
     onSyncAll: () => void;
   }
 
@@ -21,10 +24,12 @@
     stats,
     connectionMode,
     layoutMode,
+    theme,
     selectedSourceId,
     syncing,
     onChangeSourceId,
     onChangeLayout,
+    onToggleTheme,
     onSyncAll
   }: Props = $props();
 
@@ -41,31 +46,31 @@
 </script>
 
 <header
-  class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#0F172A] px-4 py-2.5"
+  class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-[#0F172A]"
 >
   <div class="flex items-center gap-4">
     <div class="flex items-center gap-2">
-      <div class="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+      <div class="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
         <Activity class="h-4 w-4" />
       </div>
       <div>
-        <h1 class="text-sm font-semibold tracking-tight text-slate-100">Alert Viewer</h1>
-        <p class="font-mono text-[11px] text-slate-400">vmalert / Alertmanager v2</p>
+        <h1 class="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Alert Viewer</h1>
+        <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400">vmalert / Alertmanager v2</p>
       </div>
     </div>
 
-    <div class="hidden h-6 w-px bg-slate-800 sm:block"></div>
+    <div class="hidden h-6 w-px bg-slate-200 sm:block dark:bg-slate-800"></div>
 
     {#if stats}
       <div class="flex flex-wrap items-center gap-2 text-xs" aria-live="polite">
-        <span class="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1 font-mono text-red-300">
-          <span class="h-1.5 w-1.5 rounded-full bg-red-400"></span>
+        <span class="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 font-mono text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+          <span class="h-1.5 w-1.5 rounded-full bg-red-500 dark:bg-red-400"></span>
           Active: <strong>{stats.activeTotal}</strong>
         </span>
-        <span class="inline-flex items-center gap-1.5 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-1 font-mono text-violet-300">
+        <span class="inline-flex items-center gap-1.5 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 font-mono text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-300">
           Suppressed: <strong>{stats.suppressedTotal}</strong>
         </span>
-        <span class="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/70 px-2 py-1 font-mono text-slate-300">
+        <span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2 py-1 font-mono text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
           Архив: <strong>{stats.archiveTotal}</strong>
         </span>
       </div>
@@ -78,7 +83,7 @@
         value={selectedSourceId}
         onchange={(e) => onChangeSourceId(e.currentTarget.value)}
         aria-label="Выбор кластера / источника"
-        class="cursor-pointer rounded-md border border-slate-700 bg-[#020617] px-2.5 py-1 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+        class="cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-[#020617] dark:text-slate-200"
       >
         <option value="">Кластер: все ({stats.sources.filter((s) => s.enabled).length})</option>
         {#each stats.sources as src}
@@ -91,7 +96,7 @@
 
     {#if errorSources.length > 0}
       <span
-        class="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2 py-1 text-xs text-red-300"
+        class="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-300"
         title={errorSources.map((s) => `${s.name}: ${s.lastError}`).join('\n')}
       >
         <AlertTriangle class="h-3.5 w-3.5" />
@@ -99,17 +104,17 @@
       </span>
     {/if}
 
-    <div class="flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#020617] px-2.5 py-1 font-mono text-[11px] text-slate-400">
+    <div class="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-[#020617] dark:text-slate-400">
       <span
         class="h-2 w-2 rounded-full {connectionMode === 'sse'
-          ? 'bg-emerald-400'
+          ? 'bg-emerald-500 dark:bg-emerald-400'
           : connectionMode === 'polling'
-            ? 'bg-amber-400'
-            : 'bg-slate-500'}"
+            ? 'bg-amber-500 dark:bg-amber-400'
+            : 'bg-slate-400 dark:bg-slate-500'}"
       ></span>
       <span>{connectionMode === 'sse' ? 'SSE Live' : connectionMode === 'polling' ? 'Polling' : 'Подключение...'}</span>
       {#if lastSync}
-        <span class="text-slate-600">•</span>
+        <span class="text-slate-300 dark:text-slate-600">•</span>
         <span title="Время последнего опроса">{formatDateTime(lastSync)}</span>
       {/if}
     </div>
@@ -118,20 +123,20 @@
       type="button"
       onclick={onSyncAll}
       disabled={syncing}
-      class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-emerald-500/50 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+      class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800 transition-colors hover:border-emerald-500/50 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
       aria-label="Синхронизировать источники сейчас"
     >
-      <RefreshCw class="h-3.5 w-3.5 {syncing ? 'animate-spin text-emerald-400' : ''}" />
+      <RefreshCw class="h-3.5 w-3.5 {syncing ? 'animate-spin text-emerald-500 dark:text-emerald-400' : ''}" />
       Sync now
     </button>
 
-    <div class="flex items-center rounded-md border border-slate-800 bg-[#020617] p-0.5" role="group" aria-label="Режим отображения">
+    <div class="flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-[#020617]" role="group" aria-label="Режим отображения">
       <button
         type="button"
         onclick={() => onChangeLayout('split')}
         class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'split'
-          ? 'bg-slate-800 text-emerald-400'
-          : 'text-slate-400 hover:text-slate-200'}"
+          ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
+          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
         title="Разделить экран (50/50)"
       >
         <Columns2 class="h-3.5 w-3.5 rotate-90" />
@@ -141,8 +146,8 @@
         type="button"
         onclick={() => onChangeLayout('active-only')}
         class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'active-only'
-          ? 'bg-slate-800 text-emerald-400'
-          : 'text-slate-400 hover:text-slate-200'}"
+          ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
+          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
         title="Только активные алерты"
       >
         <PanelTop class="h-3.5 w-3.5" />
@@ -152,13 +157,27 @@
         type="button"
         onclick={() => onChangeLayout('archive-only')}
         class="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs transition-colors {layoutMode === 'archive-only'
-          ? 'bg-slate-800 text-emerald-400'
-          : 'text-slate-400 hover:text-slate-200'}"
+          ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400'
+          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
         title="Только история"
       >
         <PanelBottom class="h-3.5 w-3.5" />
         История
       </button>
     </div>
+
+    <button
+      type="button"
+      onclick={onToggleTheme}
+      class="inline-flex cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-slate-100 p-1.5 text-slate-700 transition-colors hover:border-emerald-500/50 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+      aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
+      title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+    >
+      {#if theme === 'dark'}
+        <Sun class="h-3.5 w-3.5 text-amber-300" />
+      {:else}
+        <Moon class="h-3.5 w-3.5 text-slate-700" />
+      {/if}
+    </button>
   </div>
 </header>

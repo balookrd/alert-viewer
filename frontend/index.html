@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Alert Viewer — VictoriaMetrics / Alertmanager</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('alert-viewer-theme');
+          var theme = saved === 'light' || saved === 'dark'
+            ? saved
+            : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.classList.toggle('light', theme === 'light');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +23,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#020617] text-[#F8FAFC] antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-500/30 dark:bg-[#020617] dark:text-[#F8FAFC] dark:selection:text-emerald-200">
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

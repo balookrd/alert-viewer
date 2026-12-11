@@ -3,11 +3,19 @@
   import type { AlertPage, AlertRecord, AlertState, StatsResponse } from './lib/types';
   import { fetchActiveAlerts, fetchArchiveAlerts, fetchStats, syncSource } from './lib/api';
   import { createLiveStream } from './lib/sse.svelte';
-  import HeaderBar, { type LayoutMode } from './lib/components/HeaderBar.svelte';
+  import HeaderBar, { type LayoutMode, type ThemeMode } from './lib/components/HeaderBar.svelte';
   import ActiveAlertsPane from './lib/components/ActiveAlertsPane.svelte';
   import ArchiveAlertsPane, { type TimePreset } from './lib/components/ArchiveAlertsPane.svelte';
   import AlertDetailDrawer from './lib/components/AlertDetailDrawer.svelte';
 
+  const THEME_STORAGE_KEY = 'alert-viewer-theme';
+
+  function readInitialTheme(): ThemeMode {
+    if (typeof document === 'undefined') return 'dark';
+    return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+  }
+
+  let theme = $state<ThemeMode>(readInitialTheme());
   let layoutMode = $state<LayoutMode>('split');
   let stats = $state<StatsResponse | null>(null);
   let syncing = $state(false);
@@ -133,6 +141,18 @@
     selectedAlert = null;
   }
 
+  function toggleTheme() {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    theme = next;
+    document.documentElement.classList.toggle('dark', next === 'dark');
+    document.documentElement.classList.toggle('light', next === 'light');
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   const stream = createLiveStream(() => {
     refreshAll();
   });
@@ -143,11 +163,12 @@
   });
 </script>
 
-<div class="flex h-screen flex-col overflow-hidden bg-[#020617] text-[#F8FAFC]">
+<div class="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#020617] dark:text-[#F8FAFC]">
   <HeaderBar
     {stats}
     connectionMode={stream.mode}
     {layoutMode}
+    {theme}
     {selectedSourceId}
     {syncing}
     onChangeSourceId={(id) => {
@@ -157,6 +178,7 @@
       void loadArchive();
     }}
     onChangeLayout={(m) => (layoutMode = m)}
+    onToggleTheme={toggleTheme}
     onSyncAll={handleSyncAll}
   />
 
