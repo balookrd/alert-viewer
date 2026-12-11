@@ -1,11 +1,51 @@
+import java.time.LocalDate
+import java.time.ZoneOffset
+
 plugins {
     java
     id("org.springframework.boot") version "3.4.2"
     id("io.spring.dependency-management") version "1.1.7"
 }
 
+fun resolveCalVer(): String {
+    val explicit = providers.gradleProperty("appVersion").orNull
+    if (!explicit.isNullOrBlank()) {
+        return explicit
+    }
+    val described = runCatching {
+        val process = ProcessBuilder("git", "describe", "--tags", "--long", "--match", "v[0-9]*.[0-9]*.[0-9]*", "HEAD")
+            .directory(projectDir)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() == 0 && output.isNotEmpty()) output else null
+    }.getOrNull()
+
+    if (described != null) {
+        val match = Regex("""^v(\d+\.\d+\.\d+)-(\d+)-g([0-9a-f]+)$""").matchEntire(described)
+        if (match != null) {
+            val (ver, dist, sha) = match.destructured
+            val shortSha = sha.take(8)
+            return if (dist == "0") ver else "$ver-$dist-$shortSha"
+        }
+    }
+
+    val now = LocalDate.now(ZoneOffset.UTC)
+    val baseCalVer = "${now.year % 100}.${now.monthValue}.0"
+    val shortSha = runCatching {
+        val process = ProcessBuilder("git", "rev-parse", "--short=8", "HEAD")
+            .directory(projectDir)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() == 0 && output.isNotEmpty()) output else null
+    }.getOrNull()
+
+    return if (shortSha != null) "$baseCalVer-$shortSha" else "$baseCalVer-dev"
+}
+
 group = "com.alertviewer"
-version = "0.1.0"
+version = resolveCalVer()
 
 java {
     toolchain {
