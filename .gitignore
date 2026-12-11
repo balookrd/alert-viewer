@@ -14,3 +14,7 @@ frontend/.svelte-kit/
 .vscode/
 .DS_Store
 *.log
+
+# Local deployment config
+.env
+config/*.local.yml

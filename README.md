@@ -60,6 +60,8 @@ app:
 
 After editing `config/sources.yml`, apply changes with `docker compose restart backend` (no rebuild required).
 
+For local deployments without committing real endpoints to git, create `config/sources.local.yml` and `.env` (`SOURCES_CONFIG=./config/sources.local.yml`) — both are ignored by `.gitignore`.
+
 ## Development
 
 ```bash

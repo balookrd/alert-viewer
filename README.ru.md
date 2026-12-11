@@ -60,6 +60,8 @@ app:
 
 После редактирования `config/sources.yml` достаточно перезапустить контейнер (`docker compose restart backend`) без пересборки образа.
 
+Для локального деплоя без попадания реальных адресов в git используйте `config/sources.local.yml` и `.env` (`SOURCES_CONFIG=./config/sources.local.yml`) — оба файла добавлены в `.gitignore`.
+
 ## Локальная разработка
 
 ```bash
