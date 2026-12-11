@@ -76,7 +76,7 @@ public class AlertController {
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("'from' must not be after 'to'");
         }
-        List<AlertState> states = parseStates(state, List.of());
+        List<AlertState> states = parseStates(state, List.of(AlertState.RESOLVED));
         AlertFilter filter = new AlertFilter(
                 sourceId,
                 states,

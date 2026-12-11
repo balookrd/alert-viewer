@@ -88,6 +88,56 @@ class AlertRepositoryIntegrationTest {
         assertThat(repository.countAll()).isEqualTo(1);
     }
 
+    @Test
+    void deduplicatesOpenAlertsByFingerprintAcrossHaReplicasWithDifferentStartsAt() {
+        Instant starts1 = Instant.parse("2026-12-02T16:15:00Z");
+        Instant starts2 = Instant.parse("2026-12-02T16:00:00Z");
+        Instant starts3 = Instant.parse("2026-12-02T15:44:00Z");
+        Instant sync1 = Instant.parse("2026-12-11T02:00:00Z");
+        Instant sync2 = Instant.parse("2026-12-11T02:00:30Z");
+        Instant sync3 = Instant.parse("2026-12-11T02:01:00Z");
+
+        var r1 = alert("src-ha", "fp-ha", "DeadMansSwitch", "none", "k3s", AlertState.ACTIVE, starts1, sync1);
+        var out1 = repository.reconcileSnapshot("src-ha", List.of(r1), sync1);
+        assertThat(out1.resolvedCount()).isZero();
+
+        var r2 = alert("src-ha", "fp-ha", "DeadMansSwitch", "none", "k3s", AlertState.ACTIVE, starts2, sync2);
+        var out2 = repository.reconcileSnapshot("src-ha", List.of(r2), sync2);
+        assertThat(out2.resolvedCount()).isZero();
+
+        var r3 = alert("src-ha", "fp-ha", "DeadMansSwitch", "none", "k3s", AlertState.ACTIVE, starts3, sync3);
+        var out3 = repository.reconcileSnapshot("src-ha", List.of(r3), sync3);
+        assertThat(out3.resolvedCount()).isZero();
+
+        assertThat(repository.countAll()).isEqualTo(1);
+        assertThat(repository.findArchive(
+                new AlertFilter("src-ha", List.of(AlertState.RESOLVED), null, null, null, null, null, null, null),
+                0, 10
+        ).totalElements()).isZero();
+        var active = repository.queryActive(new AlertFilter("src-ha", null, null, null, null, null, null, null, null));
+        assertThat(active.items()).hasSize(1);
+        assertThat(active.items().getFirst().startsAt()).isEqualTo(starts1);
+    }
+
+    @Test
+    void filtersArchiveFromByResolutionTimeForLongLivedAlerts() {
+        Instant startedLongAgo = Instant.parse("2026-12-02T15:00:00Z");
+        Instant sync1 = Instant.parse("2026-12-11T01:00:00Z");
+        Instant resolvedToday = Instant.parse("2026-12-11T02:00:00Z");
+
+        var oldAlert = alert("src-1", "fp-long", "LongAlert", "warning", "prod", AlertState.ACTIVE, startedLongAgo, sync1);
+        repository.reconcileSnapshot("src-1", List.of(oldAlert), sync1);
+        repository.reconcileSnapshot("src-1", List.of(), resolvedToday);
+
+        var archive = repository.findArchive(
+                new AlertFilter(null, List.of(AlertState.RESOLVED), null, null, null, null,
+                        Instant.parse("2026-12-10T03:00:00Z"), null, null),
+                0, 20
+        );
+        assertThat(archive.totalElements()).isEqualTo(1);
+        assertThat(archive.items().getFirst().fingerprint()).isEqualTo("fp-long");
+    }
+
     private static AlertRecord alert(
             String sourceId, String fp, String name, String severity, String env,
             AlertState state, Instant startsAt, Instant lastSeenAt

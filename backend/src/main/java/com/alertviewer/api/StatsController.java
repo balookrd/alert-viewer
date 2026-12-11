@@ -35,7 +35,7 @@ public class StatsController {
         var activeResult = alertStorage.queryActive(new AlertFilter(null, null, null, null, null, null, null, null, null));
         long activeCount = activeResult.countsByState().getOrDefault("ACTIVE", 0L);
         long suppressedCount = activeResult.countsByState().getOrDefault("SUPPRESSED", 0L);
-        long archiveTotal = historyEnabled ? alertStorage.totalAlertCount() : 0L;
+        long archiveTotal = historyEnabled ? alertStorage.countArchived() : 0L;
         List<String> envs = alertStorage.listEnvironments();
         List<SourceStatus> sources = statusRegistry.getAll();
 

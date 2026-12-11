@@ -104,8 +104,7 @@ class AlertApiIntegrationTest {
 
         mockMvc.perform(get("/api/alerts/archive").param("q", "NodeDown"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(1));
+                .andExpect(jsonPath("$.totalElements").value(0));
 
         mockMvc.perform(get("/api/alerts/1"))
                 .andExpect(status().isOk())
@@ -120,6 +119,23 @@ class AlertApiIntegrationTest {
         mockMvc.perform(get("/api/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeTotal").value(1))
+                .andExpect(jsonPath("$.archiveTotal").value(0));
+
+        // После резолва алерт пропадает из active и появляется в archive и счётчике archiveTotal
+        mockServer.enqueue(new MockResponse().setBody("[]").addHeader("Content-Type", "application/json"));
+        mockMvc.perform(post("/api/sources/radcom-prod/sync"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastAlertCount").value(0));
+
+        mockMvc.perform(get("/api/alerts/archive").param("q", "NodeDown"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].state").value("RESOLVED"))
+                .andExpect(jsonPath("$.items[0].id").value(1));
+
+        mockMvc.perform(get("/api/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeTotal").value(0))
                 .andExpect(jsonPath("$.archiveTotal").value(1));
     }
 }

@@ -62,35 +62,96 @@ public class AlertRepository implements AlertStorage {
         if (alerts.isEmpty()) {
             return;
         }
-        String sql = """
-                INSERT INTO alerts (
-                    source_id, fingerprint, alert_name, severity, env, alert_group,
-                    state, silenced_by, inhibited_by, labels, annotations, generator_url,
-                    starts_at, ends_at, source_updated_at, last_seen_at, resolved_at
-                ) VALUES (
-                    :sourceId, :fingerprint, :alertName, :severity, :env, :alertGroup,
-                    :state, CAST(:silencedBy AS jsonb), CAST(:inhibitedBy AS jsonb),
-                    CAST(:labels AS jsonb), CAST(:annotations AS jsonb), :generatorUrl,
-                    :startsAt, :endsAt, :sourceUpdatedAt, :lastSeenAt, NULL
-                )
-                ON CONFLICT (source_id, fingerprint, starts_at) DO UPDATE SET
-                    alert_name = EXCLUDED.alert_name,
-                    severity = EXCLUDED.severity,
-                    env = EXCLUDED.env,
-                    alert_group = EXCLUDED.alert_group,
-                    state = EXCLUDED.state,
-                    silenced_by = EXCLUDED.silenced_by,
-                    inhibited_by = EXCLUDED.inhibited_by,
-                    labels = EXCLUDED.labels,
-                    annotations = EXCLUDED.annotations,
-                    generator_url = EXCLUDED.generator_url,
-                    ends_at = EXCLUDED.ends_at,
-                    source_updated_at = EXCLUDED.source_updated_at,
-                    last_seen_at = EXCLUDED.last_seen_at,
-                    resolved_at = NULL
-                """;
+        Map<String, AlertRecord> deduped = new LinkedHashMap<>(alerts.size());
+        for (AlertRecord alert : alerts) {
+            deduped.putIfAbsent(alert.sourceId() + "|" + alert.fingerprint(), alert);
+        }
 
-        MapSqlParameterSource[] batch = alerts.stream().map(alert -> new MapSqlParameterSource()
+        Set<String> sourceIds = new HashSet<>();
+        for (AlertRecord alert : deduped.values()) {
+            sourceIds.add(alert.sourceId());
+        }
+
+        Map<String, Long> openIdsByKey = new HashMap<>();
+        jdbc.query(
+                "SELECT id, source_id, fingerprint FROM alerts WHERE source_id IN (:sourceIds) AND state IN ('ACTIVE', 'SUPPRESSED')",
+                Map.of("sourceIds", sourceIds),
+                rs -> {
+                    openIdsByKey.put(rs.getString("source_id") + "|" + rs.getString("fingerprint"), rs.getLong("id"));
+                }
+        );
+
+        List<MapSqlParameterSource> updateParams = new java.util.ArrayList<>();
+        List<AlertRecord> toInsert = new java.util.ArrayList<>();
+
+        for (AlertRecord alert : deduped.values()) {
+            Long openId = openIdsByKey.get(alert.sourceId() + "|" + alert.fingerprint());
+            if (openId != null) {
+                updateParams.add(alertParams(alert).addValue("id", openId));
+            } else {
+                toInsert.add(alert);
+            }
+        }
+
+        if (!updateParams.isEmpty()) {
+            String updateSql = """
+                    UPDATE alerts SET
+                        alert_name = :alertName,
+                        severity = :severity,
+                        env = :env,
+                        alert_group = :alertGroup,
+                        state = :state,
+                        silenced_by = CAST(:silencedBy AS jsonb),
+                        inhibited_by = CAST(:inhibitedBy AS jsonb),
+                        labels = CAST(:labels AS jsonb),
+                        annotations = CAST(:annotations AS jsonb),
+                        generator_url = :generatorUrl,
+                        ends_at = :endsAt,
+                        source_updated_at = :sourceUpdatedAt,
+                        last_seen_at = :lastSeenAt,
+                        resolved_at = NULL
+                    WHERE id = :id
+                    """;
+            jdbc.batchUpdate(updateSql, updateParams.toArray(MapSqlParameterSource[]::new));
+        }
+
+        if (!toInsert.isEmpty()) {
+            String insertSql = """
+                    INSERT INTO alerts (
+                        source_id, fingerprint, alert_name, severity, env, alert_group,
+                        state, silenced_by, inhibited_by, labels, annotations, generator_url,
+                        starts_at, ends_at, source_updated_at, last_seen_at, resolved_at
+                    ) VALUES (
+                        :sourceId, :fingerprint, :alertName, :severity, :env, :alertGroup,
+                        :state, CAST(:silencedBy AS jsonb), CAST(:inhibitedBy AS jsonb),
+                        CAST(:labels AS jsonb), CAST(:annotations AS jsonb), :generatorUrl,
+                        :startsAt, :endsAt, :sourceUpdatedAt, :lastSeenAt, NULL
+                    )
+                    ON CONFLICT (source_id, fingerprint, starts_at) DO UPDATE SET
+                        alert_name = EXCLUDED.alert_name,
+                        severity = EXCLUDED.severity,
+                        env = EXCLUDED.env,
+                        alert_group = EXCLUDED.alert_group,
+                        state = EXCLUDED.state,
+                        silenced_by = EXCLUDED.silenced_by,
+                        inhibited_by = EXCLUDED.inhibited_by,
+                        labels = EXCLUDED.labels,
+                        annotations = EXCLUDED.annotations,
+                        generator_url = EXCLUDED.generator_url,
+                        ends_at = EXCLUDED.ends_at,
+                        source_updated_at = EXCLUDED.source_updated_at,
+                        last_seen_at = EXCLUDED.last_seen_at,
+                        resolved_at = NULL
+                    """;
+            MapSqlParameterSource[] batch = toInsert.stream()
+                    .map(this::alertParams)
+                    .toArray(MapSqlParameterSource[]::new);
+            jdbc.batchUpdate(insertSql, batch);
+        }
+    }
+
+    private MapSqlParameterSource alertParams(AlertRecord alert) {
+        return new MapSqlParameterSource()
                 .addValue("sourceId", alert.sourceId())
                 .addValue("fingerprint", alert.fingerprint())
                 .addValue("alertName", alert.alertName())
@@ -106,28 +167,24 @@ public class AlertRepository implements AlertStorage {
                 .addValue("startsAt", toTimestamp(alert.startsAt()))
                 .addValue("endsAt", toTimestamp(alert.endsAt()))
                 .addValue("sourceUpdatedAt", toTimestamp(alert.sourceUpdatedAt()))
-                .addValue("lastSeenAt", toTimestamp(alert.lastSeenAt()))
-        ).toArray(MapSqlParameterSource[]::new);
-
-        jdbc.batchUpdate(sql, batch);
+                .addValue("lastSeenAt", toTimestamp(alert.lastSeenAt()));
     }
 
     public int resolveMissing(String sourceId, List<AlertRecord> currentSnapshot, Instant syncTime) {
-        Set<String> presentKeys = new HashSet<>(currentSnapshot.size());
+        Set<String> presentFingerprints = new HashSet<>(currentSnapshot.size());
         for (AlertRecord alert : currentSnapshot) {
-            presentKeys.add(key(alert.fingerprint(), alert.startsAt()));
+            presentFingerprints.add(alert.fingerprint());
         }
 
         String selectOpenSql = """
-                SELECT id, fingerprint, starts_at
+                SELECT id, fingerprint
                 FROM alerts
                 WHERE source_id = :sourceId AND state IN ('ACTIVE', 'SUPPRESSED')
                 """;
 
         List<Long> missingIds = jdbc.query(selectOpenSql, Map.of("sourceId", sourceId), (rs, rowNum) -> {
             String fp = rs.getString("fingerprint");
-            Instant startsAt = toInstant(rs.getTimestamp("starts_at"));
-            return presentKeys.contains(key(fp, startsAt)) ? null : rs.getLong("id");
+            return presentFingerprints.contains(fp) ? null : rs.getLong("id");
         }).stream().filter(java.util.Objects::nonNull).toList();
 
         if (missingIds.isEmpty()) {
@@ -260,6 +317,12 @@ public class AlertRepository implements AlertStorage {
     }
 
     @Override
+    public long countArchived() {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM alerts WHERE state = 'RESOLVED'", Map.of(), Long.class);
+        return count == null ? 0L : count;
+    }
+
+    @Override
     public int purgeResolvedBefore(Instant cutoff) {
         return deleteResolvedOlderThan(cutoff);
     }
@@ -293,7 +356,7 @@ public class AlertRepository implements AlertStorage {
             params.addValue("env", filter.env().trim());
         }
         if (filter.from() != null) {
-            where.append(" AND starts_at >= :from");
+            where.append(" AND COALESCE(resolved_at, last_seen_at, starts_at) >= :from");
             params.addValue("from", toTimestamp(filter.from()));
         }
         if (filter.to() != null) {
@@ -322,10 +385,6 @@ public class AlertRepository implements AlertStorage {
             return "starts_at ASC, id ASC";
         }
         return "CASE severity WHEN 'critical' THEN 1 WHEN 'warning' THEN 2 WHEN 'info' THEN 3 ELSE 4 END ASC, starts_at DESC, id DESC";
-    }
-
-    private static String key(String fingerprint, Instant startsAt) {
-        return fingerprint + "|" + startsAt.toEpochMilli();
     }
 
     private String toJson(Object value) {

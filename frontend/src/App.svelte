@@ -38,7 +38,6 @@
   let archivePageData = $state<AlertPage | null>(null);
   let archiveLoading = $state(true);
   let archiveError = $state<string | null>(null);
-  let archiveState = $state<'' | AlertState>('');
   let archiveSeverity = $state('');
   let archiveEnv = $state('');
   let archiveTimePreset = $state<TimePreset>('24h');
@@ -103,7 +102,7 @@
     try {
       archivePageData = await fetchArchiveAlerts({
         sourceId: selectedSourceId || undefined,
-        states: archiveState ? [archiveState] : undefined,
+        states: ['RESOLVED'],
         severities: archiveSeverity ? [archiveSeverity] : undefined,
         env: archiveEnv || undefined,
         from: computeFromIso(archiveTimePreset),
@@ -255,17 +254,11 @@
         loading={archiveLoading}
         error={archiveError}
         envs={stats?.envs ?? []}
-        selectedState={archiveState}
         selectedSeverity={archiveSeverity}
         selectedEnv={archiveEnv}
         timePreset={archiveTimePreset}
         searchQuery={archiveSearch}
         labelFilters={archiveLabels}
-        onChangeState={(v) => {
-          archiveState = v;
-          archivePage = 0;
-          void loadArchive();
-        }}
         onChangeSeverity={(v) => {
           archiveSeverity = v;
           archivePage = 0;

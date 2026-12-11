@@ -73,6 +73,32 @@ class TransientAlertStorageTest {
         assertThat(outcome.resolvedCount()).isEqualTo(1);
     }
 
+    @Test
+    void deduplicatesOpenAlertByFingerprintWhenStartsAtVariesAcrossReplicas() {
+        TransientAlertStorage storage = new TransientAlertStorage();
+        Instant starts1 = Instant.parse("2026-12-02T16:15:00Z");
+        Instant starts2 = Instant.parse("2026-12-02T15:44:00Z");
+        Instant sync1 = Instant.parse("2026-12-11T02:00:00Z");
+        Instant sync2 = Instant.parse("2026-12-11T02:00:30Z");
+
+        var first = storage.reconcileSnapshot("src-1", List.of(
+                alert("src-1", "fp-ha", "DeadMansSwitch", "none", "prod", "grp", starts1)
+        ), sync1);
+        var id1 = storage.queryActive(new AlertFilter(null, null, null, null, null, null, null, null, null))
+                .items().getFirst().id();
+
+        var second = storage.reconcileSnapshot("src-1", List.of(
+                alert("src-1", "fp-ha", "DeadMansSwitch", "none", "prod", "grp", starts2)
+        ), sync2);
+        var active = storage.queryActive(new AlertFilter(null, null, null, null, null, null, null, null, null));
+
+        assertThat(first.resolvedCount()).isZero();
+        assertThat(second.resolvedCount()).isZero();
+        assertThat(active.items()).hasSize(1);
+        assertThat(active.items().getFirst().id()).isEqualTo(id1);
+        assertThat(active.items().getFirst().startsAt()).isEqualTo(starts1);
+    }
+
     private static AlertRecord alert(
             String sourceId, String fp, String name, String severity, String env, String group, Instant startsAt
     ) {

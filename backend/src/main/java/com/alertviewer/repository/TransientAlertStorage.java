@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,17 +27,26 @@ public class TransientAlertStorage implements AlertStorage {
     @Override
     public synchronized SyncOutcome reconcileSnapshot(String sourceId, List<AlertRecord> snapshot, Instant syncTime) {
         List<AlertRecord> prev = buckets.getOrDefault(sourceId, List.of());
+        Map<String, AlertRecord> prevByKey = new HashMap<>(prev.size());
+        for (AlertRecord old : prev) {
+            prevByKey.putIfAbsent(compositeKey(old), old);
+        }
+
         Set<String> nextKeys = new HashSet<>(snapshot.size());
         List<AlertRecord> next = new ArrayList<>(snapshot.size());
         for (AlertRecord a : snapshot) {
             String k = compositeKey(a);
-            nextKeys.add(k);
+            if (!nextKeys.add(k)) {
+                continue;
+            }
             long id = idMap.computeIfAbsent(k, x -> idGen.getAndIncrement());
+            AlertRecord existing = prevByKey.get(k);
+            Instant stableStartsAt = existing != null && existing.startsAt() != null ? existing.startsAt() : a.startsAt();
             next.add(new AlertRecord(
                     id, a.sourceId(), a.fingerprint(), a.alertName(), a.severity(),
                     a.env(), a.alertGroup(), a.state(), a.silencedBy(), a.inhibitedBy(),
                     a.labels(), a.annotations(), a.generatorUrl(),
-                    a.startsAt(), a.endsAt(), a.sourceUpdatedAt(), a.lastSeenAt(), null
+                    stableStartsAt, a.endsAt(), a.sourceUpdatedAt(), a.lastSeenAt(), null
             ));
         }
         int resolved = 0;
@@ -52,8 +62,7 @@ public class TransientAlertStorage implements AlertStorage {
     }
 
     private static String compositeKey(AlertRecord a) {
-        long startsMs = a.startsAt() == null ? 0L : a.startsAt().toEpochMilli();
-        return a.sourceId() + ":" + a.fingerprint() + ":" + startsMs;
+        return a.sourceId() + ":" + a.fingerprint();
     }
 
     @Override
@@ -114,6 +123,11 @@ public class TransientAlertStorage implements AlertStorage {
             sum += list.size();
         }
         return sum;
+    }
+
+    @Override
+    public long countArchived() {
+        return 0L;
     }
 
     @Override

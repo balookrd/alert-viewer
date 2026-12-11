@@ -26,5 +26,7 @@ public interface AlertStorage {
 
     long totalAlertCount();
 
+    long countArchived();
+
     int purgeResolvedBefore(Instant cutoff);
 }

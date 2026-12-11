@@ -36,6 +36,7 @@ class FlywayMigrationTest {
 
         assertThat(indexes).contains(
                 "uq_alerts_source_fp_starts",
+                "uq_alerts_open_source_fp",
                 "idx_alerts_open",
                 "idx_alerts_archive_starts_at",
                 "idx_alerts_labels_gin",

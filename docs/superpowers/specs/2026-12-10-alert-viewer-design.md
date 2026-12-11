@@ -86,8 +86,8 @@ app:
    - Для каждого включённого источника формируется запрос `GET {base-url}/api/v2/alerts` с query-параметрами `active`, `silenced`, `inhibited`, `unprocessed` и повторяемыми `filter`.
    - **Защита от сетевых сбоев:** если запрос завершился ошибкой (таймаут, 5xx, ошибка сети/парсинга), состояние алертов этого источника в БД **не изменяется** (ложный резолв исключён), фиксируется статус источника `ERROR` с текстом ошибки.
 2. **Сверка снимка (Reconciliation) в одной транзакции:**
-   - Все алерты из ответа сохраняются через `INSERT ... ON CONFLICT (source_id, fingerprint, starts_at) DO UPDATE`: обновляются `state` (`ACTIVE` / `SUPPRESSED`), `severity`, `silenced_by`, `inhibited_by`, `labels`, `annotations`, `generator_url`, `ends_at`, `source_updated_at`, `last_seen_at = syncTime`, `resolved_at = NULL`.
-   - Все открытые алерты этого `source_id` в БД (`state IN ('ACTIVE', 'SUPPRESSED')`), которые **не пришли** в текущем успешном снимке, переводятся в `state = 'RESOLVED'`, `resolved_at = syncTime`.
+   - Для открытых инцидентов (`state IN ('ACTIVE', 'SUPPRESSED')`) действует частичный уникальный индекс по `(source_id, fingerprint)` (стабилизирует HA-реплики Alertmanager с расходящимся `startsAt`). Если открытая запись уже существует, она обновляется по `id` с сохранением исходного `starts_at`; иначе выполняется `INSERT ... ON CONFLICT (source_id, fingerprint, starts_at) DO UPDATE`.
+   - Все открытые алерты этого `source_id` в БД (`state IN ('ACTIVE', 'SUPPRESSED')`), чей `fingerprint` **не пришёл** в текущем успешном снимке, переводятся в `state = 'RESOLVED'`, `resolved_at = syncTime`.
    - После коммита транзакции изменения (новые, обновлённые и резолвнутые алерты, а также статус источника) публикуются в SSE-поток.
 3. **Archive Retention Job (`@Scheduled` по `app.retention.cleanup-cron`):**
    - Удаляет записи со статусом `RESOLVED`, у которых `COALESCE(resolved_at, starts_at) < now - app.retention.archive-ttl`.
@@ -98,7 +98,7 @@ app:
   - Параметры: `sourceId`, `state` (`ACTIVE` | `SUPPRESSED` | оба по умолчанию), `severity`, `env`, `q` (полнотекстовый поиск), `label` (повторяемый `key:value` или `key=value`), `sort` (`severity_desc` | `starts_at_desc` | `starts_at_asc`).
   - Ответ: `items`, `countsBySeverity`, `countsByState` (`active`, `suppressed`), `total`.
 - **`GET /api/alerts/archive`**
-  - Параметры: `sourceId`, `state` (`ACTIVE` | `SUPPRESSED` | `RESOLVED` | все), `severity`, `env`, `from`, `to` (ISO-8601), `q`, `label` (повторяемый `key:value`), `page` (default `0`), `size` (default `50`, max `200`).
+  - Параметры: `sourceId`, `state` (по умолчанию `RESOLVED`; опционально `ACTIVE` | `SUPPRESSED` | `RESOLVED`), `severity`, `env`, `from` (проверяет `COALESCE(resolved_at, last_seen_at, starts_at) >= from`), `to` (ISO-8601), `q`, `label` (повторяемый `key:value`), `page` (default `0`), `size` (default `50`, max `200`).
   - Ответ: `items`, `page`, `size`, `totalElements`, `totalPages`.
 - **`GET /api/alerts/{id}`**
   - Полная карточка инцидента (`404`, если не найден).

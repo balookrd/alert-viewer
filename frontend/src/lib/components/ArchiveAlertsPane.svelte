@@ -1,6 +1,6 @@
 <script lang="ts">
   import { History, Search, ChevronLeft, ChevronRight, X } from '@lucide/svelte';
-  import type { AlertPage, AlertRecord, AlertState } from '../types';
+  import type { AlertPage, AlertRecord } from '../types';
   import { formatDateTime, formatDuration } from '../format';
   import SeverityBadge from './SeverityBadge.svelte';
   import StateBadge from './StateBadge.svelte';
@@ -12,13 +12,11 @@
     loading: boolean;
     error: string | null;
     envs: string[];
-    selectedState: '' | AlertState;
     selectedSeverity: string;
     selectedEnv: string;
     timePreset: TimePreset;
     searchQuery: string;
     labelFilters: string[];
-    onChangeState: (v: '' | AlertState) => void;
     onChangeSeverity: (v: string) => void;
     onChangeEnv: (v: string) => void;
     onChangeTimePreset: (v: TimePreset) => void;
@@ -34,13 +32,11 @@
     loading,
     error,
     envs,
-    selectedState,
     selectedSeverity,
     selectedEnv,
     timePreset,
     searchQuery,
     labelFilters,
-    onChangeState,
     onChangeSeverity,
     onChangeEnv,
     onChangeTimePreset,
@@ -103,18 +99,6 @@
           </button>
         {/each}
       </div>
-
-      <select
-        value={selectedState}
-        onchange={(e) => onChangeState(e.currentTarget.value as '' | AlertState)}
-        aria-label="Статус в архиве"
-        class="cursor-pointer rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-[#020617] dark:text-slate-200"
-      >
-        <option value="">Статус: все</option>
-        <option value="RESOLVED">RESOLVED</option>
-        <option value="ACTIVE">ACTIVE</option>
-        <option value="SUPPRESSED">SUPPRESSED</option>
-      </select>
 
       <select
         value={selectedSeverity}
