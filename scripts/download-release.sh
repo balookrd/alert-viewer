@@ -29,7 +29,7 @@ if [[ -z "$repo" ]]; then
     repo="$(printf '%s' "$origin" | sed -E 's#^.*[:/]([^/]+/[^/]+)$#\1#; s#\.git$##')"
   fi
 fi
-repo="${repo:-balookrd/alert_viewer}"
+repo="${repo:-balookrd/alert-viewer}"
 
 if [[ -z "$requested_tag" ]]; then
   # Resolve /releases/latest redirect without hitting GitHub API rate limits.
