@@ -18,7 +18,7 @@ elif [[ -f "${script_dir}/../docker-compose.release.yml" ]]; then
 elif [[ -f "${PWD}/docker-compose.release.yml" ]]; then
   repo_root="$PWD"
 else
-  repo_root="$(cd "${script_dir}/.." && pwd)"
+  repo_root="$PWD"
 fi
 release_dir="${repo_root}/release"
 
