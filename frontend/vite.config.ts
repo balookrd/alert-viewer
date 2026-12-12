@@ -4,6 +4,10 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [tailwindcss(), svelte()],
+  build: {
+    outDir: '../backend/src/main/resources/static',
+    emptyOutDir: true
+  },
   server: {
     port: 5173,
     proxy: {

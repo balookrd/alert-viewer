@@ -23,7 +23,7 @@ docker compose up --build
 docker compose -f docker-compose.stateless.yml up --build
 ```
 
-### From Prebuilt Release Binaries (no local Gradle/Node build)
+### From Prebuilt Release Binary (no local Gradle/Node build)
 
 ```bash
 ./scripts/download-release.sh          # latest release (or falls back to nightly)
@@ -31,8 +31,7 @@ docker compose -f docker-compose.stateless.yml up --build
 docker compose -f docker-compose.release.yml up -d
 ```
 
-- UI: http://localhost:3000
-- Backend API: http://localhost:8080
+- UI & API: http://localhost:8080
 
 ## External Sources Configuration (`config/sources.yml`)
 
@@ -45,24 +44,24 @@ SOURCES_CONFIG=/path/to/sources.yml docker compose -f docker-compose.stateless.y
 ```yaml
 app:
   sources:
-    - id: k3s-ugreen
-      name: "k3s / UGREEN"
-      base-url: https://alertmanager.k3s.beerloga.su
+    - id: cluster-alpha
+      name: "Cluster Alpha"
+      base-url: https://alertmanager.example.com
       active: true
       silenced: true
       inhibited: true
       unprocessed: false
       filters: []
       enabled: true
-    - id: radcom-prod
-      name: "Radcom Prod"
+    - id: staging-eu
+      name: "Staging EU"
       base-url: http://vmalert.example.internal:9093
       active: true
       silenced: true
       inhibited: true
       unprocessed: false
       filters:
-        - "env=radcom-prod"
+        - "env=staging-eu"
       enabled: false
 ```
 

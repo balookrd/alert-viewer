@@ -17,7 +17,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -33,14 +33,6 @@ services:
       - ${SOURCES_CONFIG:-./config/sources.yml}:/config/sources.yml:ro
     ports:
       - "8080:8080"
-
-  frontend:
-    build:
-      context: ./frontend
-    depends_on:
-      - backend
-    ports:
-      - "3000:80"
 
 volumes:
   postgres_data:
