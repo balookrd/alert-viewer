@@ -18,3 +18,4 @@ frontend/.svelte-kit/
 # Local deployment config
 .env
 config/*.local.yml
+release/

@@ -23,6 +23,14 @@ docker compose up --build
 docker compose -f docker-compose.stateless.yml up --build
 ```
 
+### From Prebuilt Release Binaries (no local Gradle/Node build)
+
+```bash
+./scripts/download-release.sh          # latest release (or falls back to nightly)
+# or: ./scripts/download-release.sh nightly
+docker compose -f docker-compose.release.yml up -d
+```
+
 - UI: http://localhost:3000
 - Backend API: http://localhost:8080
 

@@ -1,0 +1,24 @@
+services:
+  backend:
+    image: eclipse-temurin:21-jre-alpine
+    command: ["java", "-jar", "/app/app.jar"]
+    environment:
+      STORAGE_MODE: ${STORAGE_MODE:-memory}
+      RETENTION_ENABLED: ${RETENTION_ENABLED:-false}
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/config/sources.yml
+      POLLER_INTERVAL: ${POLLER_INTERVAL:-PT30S}
+    volumes:
+      - ./release/app.jar:/app/app.jar:ro
+      - ${SOURCES_CONFIG:-./config/sources.yml}:/config/sources.yml:ro
+    ports:
+      - "8080:8080"
+
+  frontend:
+    image: nginx:1.27-alpine
+    depends_on:
+      - backend
+    volumes:
+      - ./release/frontend:/usr/share/nginx/html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "3000:80"
