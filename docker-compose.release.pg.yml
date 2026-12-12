@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alert_viewer}
+      POSTGRES_USER: ${POSTGRES_USER:-alert_viewer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alert_viewer}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alert_viewer} -d ${POSTGRES_DB:-alert_viewer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      STORAGE_MODE: postgres
+      RETENTION_ENABLED: "true"
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-alert_viewer}
+      DB_USER: ${POSTGRES_USER:-alert_viewer}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-alert_viewer}
+      RETENTION_ARCHIVE_TTL: ${RETENTION_ARCHIVE_TTL:-P90D}
+
+volumes:
+  postgres_data:

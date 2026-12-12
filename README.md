@@ -28,7 +28,12 @@ docker compose -f docker-compose.stateless.yml up --build
 ```bash
 ./scripts/download-release.sh          # latest release (or falls back to nightly)
 # or: ./scripts/download-release.sh nightly
+
+# Stateless (in-memory, no DB):
 docker compose -f docker-compose.release.yml up -d
+
+# With PostgreSQL (full history/archive):
+docker compose -f docker-compose.release.yml -f docker-compose.release.pg.yml up -d
 ```
 
 - UI & API: http://localhost:8080

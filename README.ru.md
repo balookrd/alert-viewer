@@ -28,7 +28,12 @@ docker compose -f docker-compose.stateless.yml up --build
 ```bash
 ./scripts/download-release.sh          # последний релиз (либо nightly, если стабильных ещё нет)
 # или: ./scripts/download-release.sh nightly
+
+# Без БД (в памяти, только активные алерты):
 docker compose -f docker-compose.release.yml up -d
+
+# С PostgreSQL (полный режим с историей и архивом):
+docker compose -f docker-compose.release.yml -f docker-compose.release.pg.yml up -d
 ```
 
 - UI и API: http://localhost:8080
