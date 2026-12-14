@@ -48,13 +48,24 @@ final class InMemoryQuerySupport {
     }
 
     private static boolean matchesText(AlertRecord rec, String q) {
-        if (containsIgnoreCase(rec.alertName(), q)
-                || containsIgnoreCase(rec.env(), q)
-                || containsIgnoreCase(rec.alertGroup(), q)) {
+        for (String token : q.split("\\s+")) {
+            if (!matchesToken(rec, token)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesToken(AlertRecord rec, String token) {
+        if (containsIgnoreCase(rec.alertName(), token)
+                || containsIgnoreCase(rec.env(), token)
+                || containsIgnoreCase(rec.alertGroup(), token)) {
             return true;
         }
-        return rec.labels().values().stream().anyMatch(v -> containsIgnoreCase(v, q))
-                || rec.annotations().values().stream().anyMatch(v -> containsIgnoreCase(v, q));
+        return rec.labels().entrySet().stream()
+                .anyMatch(e -> containsIgnoreCase(e.getKey(), token) || containsIgnoreCase(e.getValue(), token))
+                || rec.annotations().entrySet().stream()
+                .anyMatch(e -> containsIgnoreCase(e.getKey(), token) || containsIgnoreCase(e.getValue(), token));
     }
 
     private static boolean containsIgnoreCase(String value, String needleLower) {

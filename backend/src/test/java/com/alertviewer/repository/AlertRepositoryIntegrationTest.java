@@ -138,6 +138,63 @@ class AlertRepositoryIntegrationTest {
         assertThat(archive.items().getFirst().fingerprint()).isEqualTo("fp-long");
     }
 
+    @Test
+    void searchesBySubstringsAcrossAlertNameHostAnnotationsAndMultipleTokens() {
+        Instant t1 = Instant.parse("2026-12-10T10:00:00Z");
+        Instant t2 = Instant.parse("2026-12-10T10:05:00Z");
+
+        var cpuAlert = new AlertRecord(
+                null, "src-1", "fp-cpu", "HighCpuUsage", "critical", "prod_backend", "infra-core",
+                AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "HighCpuUsage", "instance", "node-01.prod.internal:9100", "ip", "10.20.30.40"),
+                Map.of("summary", "Загрузка процессора 95% на узле"),
+                "http://vmalert/cpu", t1, t1.plusSeconds(300), t1, t1, null
+        );
+        var diskAlert = new AlertRecord(
+                null, "src-1", "fp-disk", "DiskSpaceLow", "warning", "stage-eu", "storage",
+                AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "DiskSpaceLow", "instance", "db-02.stage.local:9100"),
+                Map.of("summary", "Заполнение диска 90%"),
+                "http://vmalert/disk", t1, t1.plusSeconds(300), t1, t1, null
+        );
+
+        repository.upsertBatch(List.of(cpuAlert, diskAlert));
+
+        // Поиск по части CamelCase-имени алерта
+        var byPartialName = repository.findActive(new AlertFilter(null, null, null, null, "cpu", null, null, null, null));
+        assertThat(byPartialName.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
+
+        // Поиск по части хоста и IP-адреса
+        var byHostPart = repository.findActive(new AlertFilter(null, null, null, null, "node-01", null, null, null, null));
+        assertThat(byHostPart.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
+
+        var byIpPart = repository.findActive(new AlertFilter(null, null, null, null, "10.20", null, null, null, null));
+        assertThat(byIpPart.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
+
+        // Поиск по кириллической подстроке и спецсимволам % / _ (без трактовки как LIKE-wildcard)
+        var byCyrillic = repository.findActive(new AlertFilter(null, null, null, null, "диск", null, null, null, null));
+        assertThat(byCyrillic.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-disk");
+
+        var byPercentLiteral = repository.findActive(new AlertFilter(null, null, null, null, "95%", null, null, null, null));
+        assertThat(byPercentLiteral.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
+
+        var byUnderscoreLiteral = repository.findActive(new AlertFilter(null, null, null, null, "prod_back", null, null, null, null));
+        assertThat(byUnderscoreLiteral.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
+
+        // Многословный запрос из разных полей
+        var byMultiToken = repository.findActive(new AlertFilter(null, null, null, null, "cpu 10.20", null, null, null, null));
+        assertThat(byMultiToken.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
+
+        // Проверка того же поиска в архиве
+        repository.resolveMissing("src-1", List.of(diskAlert), t2);
+        var archiveByPartial = repository.findArchive(
+                new AlertFilter(null, List.of(AlertState.RESOLVED), null, null, "prod.internal", null, null, null, null),
+                0, 20
+        );
+        assertThat(archiveByPartial.totalElements()).isEqualTo(1);
+        assertThat(archiveByPartial.items().getFirst().fingerprint()).isEqualTo("fp-cpu");
+    }
+
     private static AlertRecord alert(
             String sourceId, String fp, String name, String severity, String env,
             AlertState state, Instant startsAt, Instant lastSeenAt

@@ -50,6 +50,9 @@ class TransientAlertStorageTest {
 
         var byGroup = storage.queryActive(new AlertFilter(null, null, null, null, "kafka-alerting", null, null, null, null));
         assertThat(byGroup.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-2");
+
+        var byMultiToken = storage.queryActive(new AlertFilter(null, null, null, null, "cpu radcom", null, null, null, null));
+        assertThat(byMultiToken.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-1");
     }
 
     @Test

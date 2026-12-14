@@ -364,8 +364,18 @@ public class AlertRepository implements AlertStorage {
             params.addValue("to", toTimestamp(filter.to()));
         }
         if (filter.query() != null && !filter.query().isBlank()) {
-            where.append(" AND search_vector @@ websearch_to_tsquery('simple', :query)");
-            params.addValue("query", filter.query().trim());
+            String[] tokens = filter.query().trim().split("\\s+");
+            for (int i = 0; i < tokens.length; i++) {
+                String paramName = "queryToken" + i;
+                where.append(" AND (")
+                        .append("alert_name ILIKE :").append(paramName).append(" ESCAPE '\\'")
+                        .append(" OR COALESCE(env, '') ILIKE :").append(paramName).append(" ESCAPE '\\'")
+                        .append(" OR COALESCE(alert_group, '') ILIKE :").append(paramName).append(" ESCAPE '\\'")
+                        .append(" OR labels::text ILIKE :").append(paramName).append(" ESCAPE '\\'")
+                        .append(" OR annotations::text ILIKE :").append(paramName).append(" ESCAPE '\\'")
+                        .append(")");
+                params.addValue(paramName, "%" + escapeLike(tokens[i]) + "%");
+            }
         }
         int idx = 0;
         for (var entry : filter.labels().entrySet()) {
@@ -375,6 +385,13 @@ public class AlertRepository implements AlertStorage {
         }
 
         return where.toString();
+    }
+
+    private static String escapeLike(String token) {
+        return token
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private static String resolveActiveOrderBy(String sort) {

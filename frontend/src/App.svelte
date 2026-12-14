@@ -113,6 +113,8 @@
 
   let activeDebounce: ReturnType<typeof setTimeout> | null = null;
   let archiveDebounce: ReturnType<typeof setTimeout> | null = null;
+  let activeRequestSeq = 0;
+  let archiveRequestSeq = 0;
 
   function computeFromIso(preset: TimePreset): string | undefined {
     if (preset === 'all') return undefined;
@@ -139,6 +141,7 @@
   }
 
   async function loadActive() {
+    const seq = ++activeRequestSeq;
     activeLoading = true;
     activeError = null;
     try {
@@ -151,19 +154,24 @@
         labels: activeLabels.length > 0 ? activeLabels : undefined,
         sort: 'severity_desc'
       });
+      if (seq !== activeRequestSeq) return;
       activeItems = res.items;
     } catch (e) {
+      if (seq !== activeRequestSeq) return;
       activeError = e instanceof Error ? e.message : 'Неизвестная ошибка';
     } finally {
-      activeLoading = false;
+      if (seq === activeRequestSeq) {
+        activeLoading = false;
+      }
     }
   }
 
   async function loadArchive() {
+    const seq = ++archiveRequestSeq;
     archiveLoading = true;
     archiveError = null;
     try {
-      archivePageData = await fetchArchiveAlerts({
+      const res = await fetchArchiveAlerts({
         sourceId: selectedSourceId || undefined,
         states: ['RESOLVED'],
         severities: archiveSeverity ? [archiveSeverity] : undefined,
@@ -174,10 +182,15 @@
         page: archivePage,
         size: 50
       });
+      if (seq !== archiveRequestSeq) return;
+      archivePageData = res;
     } catch (e) {
+      if (seq !== archiveRequestSeq) return;
       archiveError = e instanceof Error ? e.message : 'Неизвестная ошибка';
     } finally {
-      archiveLoading = false;
+      if (seq === archiveRequestSeq) {
+        archiveLoading = false;
+      }
     }
   }
 
