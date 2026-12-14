@@ -36,7 +36,7 @@ final class InMemoryQuerySupport {
         if (flt.to() != null && (rec.startsAt() == null || rec.startsAt().isAfter(flt.to()))) {
             return false;
         }
-        if (flt.query() != null && !flt.query().isBlank() && !matchesText(rec, flt.query().trim().toLowerCase(Locale.ROOT))) {
+        if (flt.query() != null && !flt.query().isBlank() && !matchesText(rec, flt.query())) {
             return false;
         }
         for (var kv : flt.labels().entrySet()) {
@@ -47,25 +47,34 @@ final class InMemoryQuerySupport {
         return true;
     }
 
-    private static boolean matchesText(AlertRecord rec, String q) {
-        for (String token : q.split("\\s+")) {
-            if (!matchesToken(rec, token)) {
+    private static boolean matchesText(AlertRecord rec, String query) {
+        for (SearchQueryParser.SearchToken token : SearchQueryParser.parse(query)) {
+            String needleLower = token.value().toLowerCase(Locale.ROOT);
+            if (token.scope() == SearchQueryParser.Scope.HOST) {
+                if (!matchesHost(rec, needleLower)) {
+                    return false;
+                }
+            } else if (!matchesVisibleFields(rec, needleLower)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean matchesToken(AlertRecord rec, String token) {
-        if (containsIgnoreCase(rec.alertName(), token)
-                || containsIgnoreCase(rec.env(), token)
-                || containsIgnoreCase(rec.alertGroup(), token)) {
-            return true;
+    private static boolean matchesVisibleFields(AlertRecord rec, String needleLower) {
+        return containsIgnoreCase(rec.alertName(), needleLower)
+                || containsIgnoreCase(rec.env(), needleLower)
+                || containsIgnoreCase(rec.annotations().get("summary"), needleLower)
+                || matchesHost(rec, needleLower);
+    }
+
+    private static boolean matchesHost(AlertRecord rec, String needleLower) {
+        for (String key : SearchQueryParser.HOST_LABEL_KEYS) {
+            if (containsIgnoreCase(rec.labels().get(key), needleLower)) {
+                return true;
+            }
         }
-        return rec.labels().entrySet().stream()
-                .anyMatch(e -> containsIgnoreCase(e.getKey(), token) || containsIgnoreCase(e.getValue(), token))
-                || rec.annotations().entrySet().stream()
-                .anyMatch(e -> containsIgnoreCase(e.getKey(), token) || containsIgnoreCase(e.getValue(), token));
+        return false;
     }
 
     private static boolean containsIgnoreCase(String value, String needleLower) {

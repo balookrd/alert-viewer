@@ -363,19 +363,22 @@ public class AlertRepository implements AlertStorage {
             where.append(" AND starts_at <= :to");
             params.addValue("to", toTimestamp(filter.to()));
         }
-        if (filter.query() != null && !filter.query().isBlank()) {
-            String[] tokens = filter.query().trim().split("\\s+");
-            for (int i = 0; i < tokens.length; i++) {
-                String paramName = "queryToken" + i;
-                where.append(" AND (")
-                        .append("alert_name ILIKE :").append(paramName).append(" ESCAPE '\\'")
+        List<SearchQueryParser.SearchToken> searchTokens = SearchQueryParser.parse(filter.query());
+        for (int i = 0; i < searchTokens.size(); i++) {
+            SearchQueryParser.SearchToken token = searchTokens.get(i);
+            String paramName = "queryToken" + i;
+            where.append(" AND (");
+            if (token.scope() == SearchQueryParser.Scope.HOST) {
+                appendHostLikeConditions(where, paramName);
+            } else {
+                where.append("alert_name ILIKE :").append(paramName).append(" ESCAPE '\\'")
                         .append(" OR COALESCE(env, '') ILIKE :").append(paramName).append(" ESCAPE '\\'")
-                        .append(" OR COALESCE(alert_group, '') ILIKE :").append(paramName).append(" ESCAPE '\\'")
-                        .append(" OR labels::text ILIKE :").append(paramName).append(" ESCAPE '\\'")
-                        .append(" OR annotations::text ILIKE :").append(paramName).append(" ESCAPE '\\'")
-                        .append(")");
-                params.addValue(paramName, "%" + escapeLike(tokens[i]) + "%");
+                        .append(" OR COALESCE(annotations->>'summary', '') ILIKE :").append(paramName).append(" ESCAPE '\\'")
+                        .append(" OR ");
+                appendHostLikeConditions(where, paramName);
             }
+            where.append(")");
+            params.addValue(paramName, "%" + escapeLike(token.value()) + "%");
         }
         int idx = 0;
         for (var entry : filter.labels().entrySet()) {
@@ -385,6 +388,17 @@ public class AlertRepository implements AlertStorage {
         }
 
         return where.toString();
+    }
+
+    private static void appendHostLikeConditions(StringBuilder where, String paramName) {
+        List<String> keys = SearchQueryParser.HOST_LABEL_KEYS;
+        for (int i = 0; i < keys.size(); i++) {
+            if (i > 0) {
+                where.append(" OR ");
+            }
+            where.append("COALESCE(labels->>'").append(keys.get(i)).append("', '') ILIKE :")
+                    .append(paramName).append(" ESCAPE '\\'");
+        }
     }
 
     private static String escapeLike(String token) {

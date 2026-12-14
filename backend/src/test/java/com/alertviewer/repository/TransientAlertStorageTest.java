@@ -36,23 +36,50 @@ class TransientAlertStorageTest {
     }
 
     @Test
-    void matchesQueryAcrossEnvAndAlertGroup() {
+    void matchesQueryAcrossVisibleFieldsAndHostPrefixIgnoringHiddenMetadata() {
         TransientAlertStorage storage = new TransientAlertStorage();
         Instant t1 = Instant.parse("2026-12-10T10:00:00Z");
 
-        storage.reconcileSnapshot("src-1", List.of(
-                alert("src-1", "fp-1", "CpuHigh", "warning", "radcom-prod", "hdfs-alerting", t1),
-                alert("src-1", "fp-2", "MemHigh", "warning", "stage-env", "kafka-alerting", t1)
-        ), t1);
+        var hiddenJanus = new AlertRecord(
+                null, "janus", "fp-1", "CpuHigh", "warning", "radcom-prod", "janus-alerting",
+                AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "CpuHigh", "instance", "worker-01:9100", "cluster", "janus"),
+                Map.of("summary", "CpuHigh summary", "runbook_url", "https://wiki/janus"),
+                null, t1, null, t1, t1, null
+        );
+        var hostJanus = new AlertRecord(
+                null, "janus", "fp-2", "MemHigh", "warning", "stage-env", "kafka-alerting",
+                AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "MemHigh", "instance", "janus-node-02:9100"),
+                Map.of("summary", "MemHigh summary"),
+                null, t1, null, t1, t1, null
+        );
+        var nameJanus = new AlertRecord(
+                null, "janus", "fp-3", "JanusDown", "critical", "radcom-prod", "api",
+                AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "JanusDown", "instance", "worker-03:9100"),
+                Map.of("summary", "Service down"),
+                null, t1, null, t1, t1, null
+        );
+
+        storage.reconcileSnapshot("janus", List.of(hiddenJanus, hostJanus, nameJanus), t1);
 
         var byEnv = storage.queryActive(new AlertFilter(null, null, null, null, "radcom", null, null, null, null));
-        assertThat(byEnv.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-1");
-
-        var byGroup = storage.queryActive(new AlertFilter(null, null, null, null, "kafka-alerting", null, null, null, null));
-        assertThat(byGroup.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-2");
+        assertThat(byEnv.items()).extracting(AlertRecord::fingerprint).containsExactlyInAnyOrder("fp-1", "fp-3");
 
         var byMultiToken = storage.queryActive(new AlertFilter(null, null, null, null, "cpu radcom", null, null, null, null));
         assertThat(byMultiToken.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-1");
+
+        // Скрытые cluster / alertGroup / runbook_url не дают ложного срабатывания
+        var byJanusGeneral = storage.queryActive(new AlertFilter("janus", null, null, null, "janus", null, null, null, null));
+        assertThat(byJanusGeneral.items()).extracting(AlertRecord::fingerprint).containsExactlyInAnyOrder("fp-2", "fp-3");
+
+        // Префиксы host: и instance: ищут только по хостовым меткам
+        var byHostPrefix = storage.queryActive(new AlertFilter("janus", null, null, null, "host:janus", null, null, null, null));
+        assertThat(byHostPrefix.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-2");
+
+        var byInstancePrefix = storage.queryActive(new AlertFilter("janus", null, null, null, "instance:janus-node", null, null, null, null));
+        assertThat(byInstancePrefix.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-2");
     }
 
     @Test

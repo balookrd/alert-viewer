@@ -75,7 +75,8 @@
           type="text"
           value={searchQuery}
           oninput={(e) => onChangeSearch(e.currentTarget.value)}
-          placeholder="Поиск по архиву..."
+          placeholder="Архив / host:..."
+          title="Поиск по имени, summary, env и хосту. Для фильтра только по хосту используйте host:... или instance:..."
           class="w-48 rounded-md border border-slate-300 bg-white py-1 pr-2.5 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none sm:w-56 dark:border-slate-700 dark:bg-[#020617] dark:text-slate-100 dark:placeholder:text-slate-500"
         />
       </div>

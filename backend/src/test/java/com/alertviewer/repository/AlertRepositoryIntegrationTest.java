@@ -144,21 +144,36 @@ class AlertRepositoryIntegrationTest {
         Instant t2 = Instant.parse("2026-12-10T10:05:00Z");
 
         var cpuAlert = new AlertRecord(
-                null, "src-1", "fp-cpu", "HighCpuUsage", "critical", "prod_backend", "infra-core",
+                null, "janus", "fp-cpu", "HighCpuUsage", "critical", "prod_backend", "janus-core",
                 AlertState.ACTIVE, List.of(), List.of(),
-                Map.of("alertname", "HighCpuUsage", "instance", "node-01.prod.internal:9100", "ip", "10.20.30.40"),
-                Map.of("summary", "Загрузка процессора 95% на узле"),
+                Map.of(
+                        "alertname", "HighCpuUsage",
+                        "instance", "node-01.prod.internal:9100",
+                        "host", "10.20.30.40",
+                        "cluster", "janus"
+                ),
+                Map.of(
+                        "summary", "Загрузка процессора 95% на узле",
+                        "runbook_url", "https://wiki.internal/janus/cpu"
+                ),
                 "http://vmalert/cpu", t1, t1.plusSeconds(300), t1, t1, null
         );
-        var diskAlert = new AlertRecord(
-                null, "src-1", "fp-disk", "DiskSpaceLow", "warning", "stage-eu", "storage",
+        var janusHostAlert = new AlertRecord(
+                null, "janus", "fp-janus-host", "DiskSpaceLow", "warning", "stage-eu", "storage",
                 AlertState.ACTIVE, List.of(), List.of(),
-                Map.of("alertname", "DiskSpaceLow", "instance", "db-02.stage.local:9100"),
+                Map.of("alertname", "DiskSpaceLow", "instance", "janus-db-02.stage.local:9100"),
                 Map.of("summary", "Заполнение диска 90%"),
                 "http://vmalert/disk", t1, t1.plusSeconds(300), t1, t1, null
         );
+        var janusNameOnlyAlert = new AlertRecord(
+                null, "janus", "fp-janus-name", "JanusApiDown", "critical", "radcom-prod", "api",
+                AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "JanusApiDown", "instance", "worker-05:9100"),
+                Map.of("summary", "API недоступен"),
+                "http://vmalert/api", t1, t1.plusSeconds(300), t1, t1, null
+        );
 
-        repository.upsertBatch(List.of(cpuAlert, diskAlert));
+        repository.upsertBatch(List.of(cpuAlert, janusHostAlert, janusNameOnlyAlert));
 
         // Поиск по части CamelCase-имени алерта
         var byPartialName = repository.findActive(new AlertFilter(null, null, null, null, "cpu", null, null, null, null));
@@ -173,7 +188,7 @@ class AlertRepositoryIntegrationTest {
 
         // Поиск по кириллической подстроке и спецсимволам % / _ (без трактовки как LIKE-wildcard)
         var byCyrillic = repository.findActive(new AlertFilter(null, null, null, null, "диск", null, null, null, null));
-        assertThat(byCyrillic.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-disk");
+        assertThat(byCyrillic.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-janus-host");
 
         var byPercentLiteral = repository.findActive(new AlertFilter(null, null, null, null, "95%", null, null, null, null));
         assertThat(byPercentLiteral.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
@@ -185,10 +200,31 @@ class AlertRepositoryIntegrationTest {
         var byMultiToken = repository.findActive(new AlertFilter(null, null, null, null, "cpu 10.20", null, null, null, null));
         assertThat(byMultiToken.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-cpu");
 
+        // Общий поиск НЕ цепляет скрытые поля (source_id, alert_group, labels.cluster, annotations.runbook_url)
+        var byJanusGeneral = repository.findActive(new AlertFilter("janus", null, null, null, "janus", null, null, null, null));
+        assertThat(byJanusGeneral.items())
+                .extracting(AlertRecord::fingerprint)
+                .containsExactlyInAnyOrder("fp-janus-host", "fp-janus-name");
+
+        // Префиксы host: и instance: ищут строго по хостовым меткам (и не цепляют alert_name/summary)
+        var byHostPrefix = repository.findActive(new AlertFilter("janus", null, null, null, "host:janus", null, null, null, null));
+        assertThat(byHostPrefix.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-janus-host");
+
+        var byInstancePrefix = repository.findActive(new AlertFilter("janus", null, null, null, "instance:janus-db", null, null, null, null));
+        assertThat(byInstancePrefix.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-janus-host");
+
+        // Комбинация host: + обычный токен
+        var byHostAndText = repository.findActive(new AlertFilter(null, null, null, null, "host:janus диск", null, null, null, null));
+        assertThat(byHostAndText.items()).extracting(AlertRecord::fingerprint).containsExactly("fp-janus-host");
+
+        // Незавершённый префикс host: без значения не обнуляет выдачу
+        var byEmptyHostPrefix = repository.findActive(new AlertFilter(null, null, null, null, "host:", null, null, null, null));
+        assertThat(byEmptyHostPrefix.items()).hasSize(3);
+
         // Проверка того же поиска в архиве
-        repository.resolveMissing("src-1", List.of(diskAlert), t2);
+        repository.resolveMissing("janus", List.of(janusHostAlert, janusNameOnlyAlert), t2);
         var archiveByPartial = repository.findArchive(
-                new AlertFilter(null, List.of(AlertState.RESOLVED), null, null, "prod.internal", null, null, null, null),
+                new AlertFilter(null, List.of(AlertState.RESOLVED), null, null, "host:prod.internal", null, null, null, null),
                 0, 20
         );
         assertThat(archiveByPartial.totalElements()).isEqualTo(1);
