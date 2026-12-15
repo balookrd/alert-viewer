@@ -1,5 +1,6 @@
 package com.alertviewer.repository;
 
+import com.alertviewer.config.InstanceColumnResolver;
 import com.alertviewer.domain.AlertRecord;
 import com.alertviewer.domain.AlertState;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -13,12 +14,15 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -309,6 +313,59 @@ public class AlertRepository implements AlertStorage {
     @Override
     public List<String> listEnvironments() {
         return findDistinctEnvs();
+    }
+
+    @Transactional
+    public int recomputeEnvironments(InstanceColumnResolver resolver) {
+        if (resolver == null) {
+            return 0;
+        }
+        final int batchSize = 500;
+        List<MapSqlParameterSource> batch = new ArrayList<>(batchSize);
+        int[] updated = {0};
+
+        jdbc.query(
+                "SELECT id, source_id, alert_name, severity, env, alert_group, labels, annotations FROM alerts",
+                Map.of(),
+                rs -> {
+                    long id = rs.getLong("id");
+                    String sourceId = rs.getString("source_id");
+                    String alertName = rs.getString("alert_name");
+                    String severity = rs.getString("severity");
+                    String currentEnv = rs.getString("env");
+                    String alertGroup = rs.getString("alert_group");
+                    Map<String, String> labels = fromJsonMap(rs.getString("labels"));
+                    Map<String, String> annotations = fromJsonMap(rs.getString("annotations"));
+
+                    String resolvedEnv = resolver.resolveSecondary(
+                            sourceId, labels, annotations, alertName, severity, alertGroup
+                    );
+                    if (!Objects.equals(currentEnv, resolvedEnv)) {
+                        MapSqlParameterSource params = new MapSqlParameterSource()
+                                .addValue("id", id)
+                                .addValue("env", resolvedEnv, Types.VARCHAR);
+                        batch.add(params);
+                        if (batch.size() >= batchSize) {
+                            flushEnvBatch(batch);
+                            updated[0] += batch.size();
+                            batch.clear();
+                        }
+                    }
+                }
+        );
+
+        if (!batch.isEmpty()) {
+            flushEnvBatch(batch);
+            updated[0] += batch.size();
+        }
+        return updated[0];
+    }
+
+    private void flushEnvBatch(List<MapSqlParameterSource> batch) {
+        jdbc.batchUpdate(
+                "UPDATE alerts SET env = :env WHERE id = :id",
+                batch.toArray(MapSqlParameterSource[]::new)
+        );
     }
 
     @Override

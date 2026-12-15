@@ -102,7 +102,7 @@ app:
 - **Fallback order:** keys in `primary` and `secondary` are evaluated in order; the first non-blank value is used.
 - **Supported keys:** `<label>` or `labels.<key>` (from alert labels), `annotations.<key>` (from alert annotations), and metadata fields `sourceName`, `sourceId`, `alertGroup`, `severity`, `alertName`, `env`.
 - **Inheritance:** omitted fields in a source's `instance-column` inherit from `app.instance-column` (and then from built-in defaults). Setting an explicit empty list (`[]`) hides that line instead of inheriting.
-- **Scope:** `primary` is also used for the badge in grouped view; `secondary` is also resolved into `alert.env` during polling (driving the `Env` dropdown filter and detail drawer badge). Table display values are computed on the fly, so existing archive records immediately reflect config changes after a restart.
+- **Scope:** `primary` is also used for the badge in grouped view; `secondary` is also resolved into `alert.env` during polling (driving the `Env` dropdown filter and detail drawer badge). On startup in PostgreSQL mode, stored `env` values for existing active and archived alerts are automatically synchronized with the current `secondary` config, and table display values are computed on the fly.
 
 ## Development
 

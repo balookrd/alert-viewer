@@ -1,5 +1,7 @@
 package com.alertviewer.repository;
 
+import com.alertviewer.config.AppProperties;
+import com.alertviewer.config.InstanceColumnResolver;
 import com.alertviewer.domain.AlertRecord;
 import com.alertviewer.domain.AlertState;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +14,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -229,6 +232,48 @@ class AlertRepositoryIntegrationTest {
         );
         assertThat(archiveByPartial.totalElements()).isEqualTo(1);
         assertThat(archiveByPartial.items().getFirst().fingerprint()).isEqualTo("fp-cpu");
+    }
+
+    @Test
+    void recomputesStoredEnvsForExistingActiveAndResolvedAlerts() {
+        Instant t1 = Instant.parse("2026-12-15T09:00:00Z");
+        Instant t2 = Instant.parse("2026-12-15T09:05:00Z");
+
+        var kafkaArchived = new AlertRecord(
+                null, "kafka", "fp-kafka-1", "UnderReplicated", "critical",
+                null, "kafka-group", AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "UnderReplicated", "kafka_cluster", "kafka-prod"),
+                Map.of(), null, t1, null, t1, t1, null
+        );
+        var k3sActive = new AlertRecord(
+                null, "k3s", "fp-k3s-1", "PodCrashLoop", "warning",
+                "legacy-env", "k8s-group", AlertState.ACTIVE, List.of(), List.of(),
+                Map.of("alertname", "PodCrashLoop", "namespace", "payments"),
+                Map.of(), null, t1, null, t1, t1, null
+        );
+
+        repository.upsertBatch(List.of(kafkaArchived, k3sActive));
+        repository.resolveMissing("kafka", List.of(), t2);
+
+        assertThat(repository.listEnvironments()).containsExactly("legacy-env");
+
+        var props = new AppProperties(
+                new AppProperties.PollerProperties(Duration.ofSeconds(30), Duration.ofSeconds(10), false),
+                new AppProperties.RetentionProperties(true, Duration.ofDays(90), "0 0 * * * *"),
+                new AppProperties.InstanceColumnProperties(null, null, List.of("kafka_cluster", "namespace", "env")),
+                List.of()
+        );
+        int updated = repository.recomputeEnvironments(new InstanceColumnResolver(props));
+
+        assertThat(updated).isEqualTo(2);
+        assertThat(repository.listEnvironments()).containsExactly("kafka-prod", "payments");
+
+        var archiveByNewEnv = repository.findArchive(
+                new AlertFilter(null, List.of(AlertState.RESOLVED), null, "kafka-prod", null, null, null, null, null),
+                0, 20
+        );
+        assertThat(archiveByNewEnv.totalElements()).isEqualTo(1);
+        assertThat(archiveByNewEnv.items().getFirst().fingerprint()).isEqualTo("fp-kafka-1");
     }
 
     private static AlertRecord alert(
