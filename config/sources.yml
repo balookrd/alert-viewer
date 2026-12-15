@@ -1,4 +1,9 @@
 app:
+  # Optional global configuration for the "Instance / Env" column
+  # instance-column:
+  #   title: "Instance / Env"
+  #   primary: [instance, host, pod]
+  #   secondary: [env, namespace]
   sources:
     - id: hadoop
       name: "Hadoop"
@@ -12,3 +17,8 @@ app:
       filters:
         - "env=hadoop-prod"
       enabled: false
+      # Optional per-source override (inherits unspecified fields from app.instance-column)
+      # instance-column:
+      #   title: "Host / Cluster"
+      #   primary: [instance, host]
+      #   secondary: [cluster, env]

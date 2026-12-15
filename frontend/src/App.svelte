@@ -31,6 +31,13 @@
   let syncing = $state(false);
   let selectedAlert = $state<AlertRecord | null>(null);
   let selectedSourceId = $state(initialPrefs.selectedSourceId);
+  const instanceColumnTitle = $derived.by(() => {
+    if (selectedSourceId && stats?.sources) {
+      const src = stats.sources.find((s) => s.id === selectedSourceId);
+      if (src?.instanceColumnTitle) return src.instanceColumnTitle;
+    }
+    return stats?.instanceColumnTitle || 'Instance / Env';
+  });
 
   // Состояние верхнего блока (Активные)
   let activeItems = $state<AlertRecord[]>([]);
@@ -292,6 +299,7 @@
           loading={activeLoading}
           error={activeError}
           envs={stats?.envs ?? []}
+          {instanceColumnTitle}
           selectedStateFilter={activeStateFilter}
           selectedSeverity={activeSeverity}
           selectedEnv={activeEnv}
@@ -359,6 +367,7 @@
         loading={archiveLoading}
         error={archiveError}
         envs={stats?.envs ?? []}
+        {instanceColumnTitle}
         selectedSeverity={archiveSeverity}
         selectedEnv={archiveEnv}
         timePreset={archiveTimePreset}

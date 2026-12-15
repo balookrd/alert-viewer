@@ -129,4 +129,61 @@ class ExternalSourcesConfigTest {
                 ))
                 .hasRootCauseInstanceOf(BindValidationException.class);
     }
+
+    @Test
+    void loadsGlobalAndPerSourceInstanceColumnConfiguration() throws Exception {
+        Path externalFile = tempDir.resolve("sources-instance-column.yml");
+        Files.writeString(externalFile, """
+                app:
+                  instance-column:
+                    title: "Host / Cluster"
+                    primary:
+                      - instance
+                      - pod
+                    secondary:
+                      - env
+                      - namespace
+                  sources:
+                    - id: kafka
+                      name: "Kafka"
+                      base-url: http://vmalert:9093
+                      active: true
+                      enabled: true
+                      instance-column:
+                        title: "Broker / Cluster"
+                        secondary:
+                          - kafka_cluster
+                    - id: minimal
+                      name: "Minimal"
+                      base-url: http://vmalert:9093
+                      active: true
+                      enabled: true
+                      instance-column:
+                        secondary: []
+                """);
+
+        try (var ctx = new SpringApplicationBuilder(AlertViewerApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(
+                        "--app.storage.mode=memory",
+                        "--app.poller.initial-sync-on-startup=false",
+                        "--spring.config.additional-location=optional:file:" + externalFile
+                )) {
+            var props = ctx.getBean(AppProperties.class);
+            assertThat(props.instanceColumn()).isNotNull();
+            assertThat(props.instanceColumn().title()).isEqualTo("Host / Cluster");
+            assertThat(props.instanceColumn().primary()).containsExactly("instance", "pod");
+            assertThat(props.instanceColumn().secondary()).containsExactly("env", "namespace");
+
+            var kafka = props.sources().get(0);
+            assertThat(kafka.instanceColumn()).isNotNull();
+            assertThat(kafka.instanceColumn().title()).isEqualTo("Broker / Cluster");
+            assertThat(kafka.instanceColumn().primary()).isNull();
+            assertThat(kafka.instanceColumn().secondary()).containsExactly("kafka_cluster");
+
+            var minimal = props.sources().get(1);
+            assertThat(minimal.instanceColumn()).isNotNull();
+            assertThat(minimal.instanceColumn().secondary()).isEmpty();
+        }
+    }
 }

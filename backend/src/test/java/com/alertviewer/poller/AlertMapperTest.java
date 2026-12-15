@@ -1,11 +1,14 @@
 package com.alertviewer.poller;
 
+import com.alertviewer.config.AppProperties;
+import com.alertviewer.config.InstanceColumnResolver;
 import com.alertviewer.domain.AlertRecord;
 import com.alertviewer.domain.AlertState;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -84,5 +87,29 @@ class AlertMapperTest {
         assertThat(record.severity()).isEqualTo("warning");
         assertThat(record.state()).isEqualTo(AlertState.ACTIVE);
         assertThat(record.endsAt()).isNull();
+    }
+
+    @Test
+    void resolvesEnvUsingConfiguredSecondaryKeys() {
+        var props = new AppProperties(
+                new AppProperties.PollerProperties(Duration.ofSeconds(30), Duration.ofSeconds(10), false),
+                new AppProperties.RetentionProperties(true, Duration.ofDays(90), "0 0 * * * *"),
+                new AppProperties.InstanceColumnProperties(null, null, List.of("kafka_cluster", "env")),
+                List.of()
+        );
+        var configuredMapper = new AlertMapper(new InstanceColumnResolver(props));
+        var dto = new AlertmanagerAlertDto(
+                "fp-kafka",
+                Map.of("alertname", "BrokerDown", "kafka_cluster", "kafka-prod", "env", "fallback-env"),
+                Map.of(),
+                "2026-12-15T10:00:00Z",
+                null,
+                null,
+                null,
+                new AlertmanagerAlertDto.StatusDto("active", List.of(), List.of())
+        );
+
+        AlertRecord record = configuredMapper.toDomain("kafka", dto, Instant.parse("2026-12-15T10:05:00Z"));
+        assertThat(record.env()).isEqualTo("kafka-prod");
     }
 }

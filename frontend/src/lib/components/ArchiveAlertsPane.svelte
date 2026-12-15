@@ -12,6 +12,7 @@
     loading: boolean;
     error: string | null;
     envs: string[];
+    instanceColumnTitle: string;
     selectedSeverity: string;
     selectedEnv: string;
     timePreset: TimePreset;
@@ -32,6 +33,7 @@
     loading,
     error,
     envs,
+    instanceColumnTitle,
     selectedSeverity,
     selectedEnv,
     timePreset,
@@ -172,7 +174,7 @@
             <th class="px-3 py-2 font-medium">Severity</th>
             <th class="px-3 py-2 font-medium">Статус</th>
             <th class="px-3 py-2 font-medium">Алерт / Summary</th>
-            <th class="px-3 py-2 font-medium">Instance / Env</th>
+            <th class="px-3 py-2 font-medium">{instanceColumnTitle}</th>
             <th class="px-3 py-2 text-right font-medium">Начало</th>
             <th class="px-3 py-2 text-right font-medium">Резолв</th>
             <th class="px-3 py-2 text-right font-medium">Длительность</th>
@@ -197,11 +199,11 @@
                 {/if}
               </td>
               <td class="whitespace-nowrap px-3 py-2 align-top font-mono text-[11px]">
-                {#if alert.labels.instance}
-                  <div class="text-slate-800 dark:text-slate-200">{alert.labels.instance}</div>
+                {#if alert.displayPrimary}
+                  <div class="text-slate-800 dark:text-slate-200">{alert.displayPrimary}</div>
                 {/if}
-                {#if alert.env}
-                  <div class="text-slate-500">{alert.env}</div>
+                {#if alert.displaySecondary}
+                  <div class="text-slate-500">{alert.displaySecondary}</div>
                 {/if}
               </td>
               <td class="whitespace-nowrap px-3 py-2 text-right align-top font-mono text-[11px] text-slate-500 dark:text-slate-400">

@@ -78,6 +78,32 @@ app:
 
 Для локального деплоя без попадания реальных адресов в git используйте `config/sources.local.yml` и `.env` (`SOURCES_CONFIG=./config/sources.local.yml`) — оба файла добавлены в `.gitignore`.
 
+### Настройка столбца `Instance / Env`
+
+Заголовок столбца и источники данных для верхней (`primary`) и нижней (`secondary`) строк настраиваются глобально в `app.instance-column` и/или индивидуально для каждого источника в `app.sources[*].instance-column`:
+
+```yaml
+app:
+  instance-column:
+    title: "Instance / Env"        # по умолчанию: "Instance / Env"
+    primary: [instance, host, pod] # по умолчанию: [instance]
+    secondary: [env, namespace]    # по умолчанию: [env]
+  sources:
+    - id: kafka
+      name: "Kafka Prod"
+      base-url: http://vmalert-1.example.internal:9093
+      active: true
+      enabled: true
+      instance-column:
+        title: "Broker / Cluster"  # переопределяет только указанные поля
+        secondary: [kafka_cluster, env]
+```
+
+- **Порядок fallback:** ключи в `primary` и `secondary` проверяются по порядку — берётся первое непустое значение.
+- **Поддерживаемые ключи:** `<label>` или `labels.<key>` (из лейблов алерта), `annotations.<key>` (из аннотаций), а также служебные поля `sourceName`, `sourceId`, `alertGroup`, `severity`, `alertName`, `env`.
+- **Наследование:** неуказанные поля у источника наследуются от `app.instance-column` (а далее — от встроенных дефолтов). Явно заданный пустой список `[]` скрывает строку, не наследуя глобальный список.
+- **Область действия:** `primary` используется и для бейджа в режиме группировки; `secondary` также подтягивается в поле `alert.env` при поллинге (влияет на выпадающий фильтр `Env` и бейдж в панели деталей). Значения столбца в таблицах вычисляются на лету, поэтому архивные записи сразу отображаются по новому конфигу после перезапуска.
+
 ## Локальная разработка
 
 ```bash

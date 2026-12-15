@@ -1,7 +1,9 @@
 package com.alertviewer.poller;
 
+import com.alertviewer.config.InstanceColumnResolver;
 import com.alertviewer.domain.AlertRecord;
 import com.alertviewer.domain.AlertState;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,19 @@ public class AlertMapper {
 
     private static final Instant ZERO_THRESHOLD = Instant.parse("1970-01-02T00:00:00Z");
 
+    private final InstanceColumnResolver instanceColumnResolver;
+
+    public AlertMapper() {
+        this(InstanceColumnResolver.defaults());
+    }
+
+    @Autowired
+    public AlertMapper(InstanceColumnResolver instanceColumnResolver) {
+        this.instanceColumnResolver = instanceColumnResolver == null
+                ? InstanceColumnResolver.defaults()
+                : instanceColumnResolver;
+    }
+
     public AlertRecord toDomain(String sourceId, AlertmanagerAlertDto dto, Instant syncTime) {
         Map<String, String> labels = dto.labels() == null ? Map.of() : Map.copyOf(dto.labels());
         Map<String, String> annotations = dto.annotations() == null ? Map.of() : Map.copyOf(dto.annotations());
@@ -32,8 +47,15 @@ public class AlertMapper {
         String alertName = firstNonBlank(labels.get("alertname"), "unknown");
         String severity = firstNonBlank(labels.get("severity"), annotations.get("severity"), "unknown")
                 .toLowerCase(Locale.ROOT);
-        String env = blankToNull(labels.get("env"));
         String alertGroup = blankToNull(labels.get("alertgroup"));
+        String env = instanceColumnResolver.resolveSecondary(
+                sourceId,
+                labels,
+                annotations,
+                alertName,
+                severity,
+                alertGroup
+        );
 
         AlertState state = resolveState(dto.status());
         List<String> silencedBy = dto.status() != null && dto.status().silencedBy() != null

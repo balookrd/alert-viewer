@@ -19,6 +19,8 @@ export interface AlertRecord {
   sourceUpdatedAt: string | null;
   lastSeenAt: string;
   resolvedAt: string | null;
+  displayPrimary: string | null;
+  displaySecondary: string | null;
 }
 
 export interface ActiveAlertsResult {
@@ -48,6 +50,7 @@ export interface SourceStatus {
   lastSuccessAt: string | null;
   lastAlertCount: number | null;
   lastError: string | null;
+  instanceColumnTitle: string;
 }
 
 export interface StatsResponse {
@@ -59,6 +62,7 @@ export interface StatsResponse {
   openBySeverity: Record<string, number>;
   envs: string[];
   sources: SourceStatus[];
+  instanceColumnTitle: string;
 }
 
 export interface ActiveQueryParams {

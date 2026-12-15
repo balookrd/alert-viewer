@@ -1,6 +1,7 @@
 package com.alertviewer.poller;
 
 import com.alertviewer.config.AppProperties;
+import com.alertviewer.config.InstanceColumnResolver;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -15,7 +16,7 @@ public class SourceStatusRegistry {
     private final AppProperties properties;
     private final Map<String, SourceStatus> statuses = new ConcurrentHashMap<>();
 
-    public SourceStatusRegistry(AppProperties properties) {
+    public SourceStatusRegistry(AppProperties properties, InstanceColumnResolver instanceColumnResolver) {
         this.properties = properties;
         for (var source : properties.sources()) {
             List<String> resolvedUrls = source.resolvedBaseUrls();
@@ -31,7 +32,8 @@ public class SourceStatusRegistry {
                     null,
                     null,
                     null,
-                    null
+                    null,
+                    instanceColumnResolver.titleForSource(source.id())
             ));
         }
     }
@@ -48,7 +50,8 @@ public class SourceStatusRegistry {
                 syncTime,
                 syncTime,
                 alertCount,
-                null
+                null,
+                current.instanceColumnTitle()
         ));
     }
 
@@ -64,7 +67,8 @@ public class SourceStatusRegistry {
                 syncTime,
                 current.lastSuccessAt(),
                 current.lastAlertCount(),
-                error
+                error,
+                current.instanceColumnTitle()
         ));
     }
 

@@ -1,6 +1,6 @@
 package com.alertviewer.api;
 
-import com.alertviewer.domain.AlertRecord;
+import com.alertviewer.config.InstanceColumnResolver;
 import com.alertviewer.domain.AlertState;
 import com.alertviewer.repository.ActiveAlertsResult;
 import com.alertviewer.repository.AlertFilter;
@@ -29,14 +29,20 @@ public class AlertController {
 
     private final AlertStorage alertStorage;
     private final AlertSseBroadcaster sseBroadcaster;
+    private final InstanceColumnResolver instanceColumnResolver;
 
-    public AlertController(AlertStorage alertStorage, AlertSseBroadcaster sseBroadcaster) {
+    public AlertController(
+            AlertStorage alertStorage,
+            AlertSseBroadcaster sseBroadcaster,
+            InstanceColumnResolver instanceColumnResolver
+    ) {
         this.alertStorage = alertStorage;
         this.sseBroadcaster = sseBroadcaster;
+        this.instanceColumnResolver = instanceColumnResolver;
     }
 
     @GetMapping("/active")
-    public ActiveAlertsResult getActive(
+    public ActiveAlertsResponse getActive(
             @RequestParam(required = false) String sourceId,
             @RequestParam(required = false) List<String> state,
             @RequestParam(required = false) List<String> severity,
@@ -57,11 +63,20 @@ public class AlertController {
                 null,
                 sort
         );
-        return alertStorage.queryActive(filter);
+        ActiveAlertsResult result = alertStorage.queryActive(filter);
+        List<AlertResponse> items = result.items().stream()
+                .map(record -> AlertResponse.from(record, instanceColumnResolver))
+                .toList();
+        return new ActiveAlertsResponse(
+                items,
+                result.countsBySeverity(),
+                result.countsByState(),
+                result.total()
+        );
     }
 
     @GetMapping("/archive")
-    public AlertPage getArchive(
+    public AlertPageResponse getArchive(
             @RequestParam(required = false) String sourceId,
             @RequestParam(required = false) List<String> state,
             @RequestParam(required = false) List<String> severity,
@@ -88,13 +103,41 @@ public class AlertController {
                 to,
                 null
         );
-        return alertStorage.queryArchive(filter, page, size);
+        AlertPage result = alertStorage.queryArchive(filter, page, size);
+        List<AlertResponse> items = result.items().stream()
+                .map(record -> AlertResponse.from(record, instanceColumnResolver))
+                .toList();
+        return new AlertPageResponse(
+                items,
+                result.page(),
+                result.size(),
+                result.totalElements(),
+                result.totalPages()
+        );
     }
 
     @GetMapping("/{id}")
-    public AlertRecord getById(@PathVariable long id) {
+    public AlertResponse getById(@PathVariable long id) {
         return alertStorage.loadById(id)
+                .map(record -> AlertResponse.from(record, instanceColumnResolver))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert not found: " + id));
+    }
+
+    public record ActiveAlertsResponse(
+            List<AlertResponse> items,
+            Map<String, Long> countsBySeverity,
+            Map<String, Long> countsByState,
+            long total
+    ) {
+    }
+
+    public record AlertPageResponse(
+            List<AlertResponse> items,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
+    ) {
     }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

@@ -10,6 +10,7 @@
     loading: boolean;
     error: string | null;
     envs: string[];
+    instanceColumnTitle: string;
     selectedStateFilter: 'OPEN' | AlertState;
     selectedSeverity: string;
     selectedEnv: string;
@@ -29,6 +30,7 @@
     loading,
     error,
     envs,
+    instanceColumnTitle,
     selectedStateFilter,
     selectedSeverity,
     selectedEnv,
@@ -213,9 +215,9 @@
                       <SeverityBadge severity={alert.severity} />
                       <StateBadge state={alert.state} silencedCount={alert.silencedBy.length} />
                       <span class="truncate text-xs font-medium text-slate-900 dark:text-slate-100">{alert.alertName}</span>
-                      {#if alert.labels.instance}
+                      {#if alert.displayPrimary}
                         <span class="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          {alert.labels.instance}
+                          {alert.displayPrimary}
                         </span>
                       {/if}
                     </div>
@@ -240,7 +242,7 @@
             <th class="px-3 py-2 font-medium">Severity</th>
             <th class="px-3 py-2 font-medium">Статус</th>
             <th class="px-3 py-2 font-medium">Алерт / Summary</th>
-            <th class="px-3 py-2 font-medium">Instance / Env</th>
+            <th class="px-3 py-2 font-medium">{instanceColumnTitle}</th>
             <th class="px-3 py-2 text-right font-medium">Начало</th>
             <th class="px-3 py-2 text-right font-medium">Длительность</th>
           </tr>
@@ -264,11 +266,11 @@
                 {/if}
               </td>
               <td class="whitespace-nowrap px-3 py-2 align-top font-mono text-[11px]">
-                {#if alert.labels.instance}
-                  <div class="text-slate-800 dark:text-slate-200">{alert.labels.instance}</div>
+                {#if alert.displayPrimary}
+                  <div class="text-slate-800 dark:text-slate-200">{alert.displayPrimary}</div>
                 {/if}
-                {#if alert.env}
-                  <div class="text-slate-500">{alert.env}</div>
+                {#if alert.displaySecondary}
+                  <div class="text-slate-500">{alert.displaySecondary}</div>
                 {/if}
               </td>
               <td class="whitespace-nowrap px-3 py-2 text-right align-top font-mono text-[11px] text-slate-500 dark:text-slate-400">

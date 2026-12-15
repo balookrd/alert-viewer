@@ -1,5 +1,6 @@
 package com.alertviewer.api;
 
+import com.alertviewer.config.InstanceColumnResolver;
 import com.alertviewer.poller.SourceStatus;
 import com.alertviewer.poller.SourceStatusRegistry;
 import com.alertviewer.repository.AlertFilter;
@@ -18,15 +19,18 @@ public class StatsController {
 
     private final AlertStorage alertStorage;
     private final SourceStatusRegistry statusRegistry;
+    private final InstanceColumnResolver instanceColumnResolver;
     private final boolean historyEnabled;
 
     public StatsController(
             AlertStorage alertStorage,
             SourceStatusRegistry statusRegistry,
+            InstanceColumnResolver instanceColumnResolver,
             @Value("${app.storage.mode:postgres}") String storageMode
     ) {
         this.alertStorage = alertStorage;
         this.statusRegistry = statusRegistry;
+        this.instanceColumnResolver = instanceColumnResolver;
         this.historyEnabled = !"memory".equalsIgnoreCase(storageMode);
     }
 
@@ -47,7 +51,8 @@ public class StatsController {
                 archiveTotal,
                 activeResult.countsBySeverity(),
                 envs,
-                sources
+                sources,
+                instanceColumnResolver.globalTitle()
         );
     }
 
@@ -59,7 +64,8 @@ public class StatsController {
             long archiveTotal,
             Map<String, Long> openBySeverity,
             List<String> envs,
-            List<SourceStatus> sources
+            List<SourceStatus> sources,
+            String instanceColumnTitle
     ) {
     }
 }

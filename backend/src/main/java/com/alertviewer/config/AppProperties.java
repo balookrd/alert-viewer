@@ -17,10 +17,22 @@ import java.util.Set;
 public record AppProperties(
         @Valid @NotNull PollerProperties poller,
         @Valid @NotNull RetentionProperties retention,
+        InstanceColumnProperties instanceColumn,
         @Valid List<AlertSourceProperties> sources
 ) {
     public AppProperties {
         sources = sources == null ? List.of() : List.copyOf(sources);
+    }
+
+    public record InstanceColumnProperties(
+            String title,
+            List<String> primary,
+            List<String> secondary
+    ) {
+        public InstanceColumnProperties {
+            primary = primary == null ? null : List.copyOf(primary);
+            secondary = secondary == null ? null : List.copyOf(secondary);
+        }
     }
 
     public record PollerProperties(
@@ -63,7 +75,8 @@ public record AppProperties(
             boolean inhibited,
             boolean unprocessed,
             List<String> filters,
-            boolean enabled
+            boolean enabled,
+            InstanceColumnProperties instanceColumn
     ) {
         public AlertSourceProperties {
             baseUrls = baseUrls == null ? List.of() : List.copyOf(baseUrls);

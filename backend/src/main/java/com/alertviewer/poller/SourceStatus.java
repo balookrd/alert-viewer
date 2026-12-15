@@ -14,7 +14,8 @@ public record SourceStatus(
         Instant lastSyncAt,
         Instant lastSuccessAt,
         Integer lastAlertCount,
-        String lastError
+        String lastError,
+        String instanceColumnTitle
 ) {
     public enum SyncState {
         PENDING,
