@@ -16,6 +16,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,6 +32,7 @@ public class AlertPollerService {
     private final AlertReconciliationService reconciliationService;
     private final SourceStatusRegistry statusRegistry;
     private final AlertSseBroadcaster sseBroadcaster;
+    private final FailoverHostSelector hostSelector;
     private final RestClient restClient;
 
     public AlertPollerService(
@@ -38,13 +40,15 @@ public class AlertPollerService {
             AlertMapper alertMapper,
             AlertReconciliationService reconciliationService,
             SourceStatusRegistry statusRegistry,
-            AlertSseBroadcaster sseBroadcaster
+            AlertSseBroadcaster sseBroadcaster,
+            FailoverHostSelector hostSelector
     ) {
         this.properties = properties;
         this.alertMapper = alertMapper;
         this.reconciliationService = reconciliationService;
         this.statusRegistry = statusRegistry;
         this.sseBroadcaster = sseBroadcaster;
+        this.hostSelector = hostSelector;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         int timeoutMs = (int) Math.max(1000, properties.poller().timeout().toMillis());
@@ -87,40 +91,51 @@ public class AlertPollerService {
 
     private void syncSourceInternal(AppProperties.AlertSourceProperties source) {
         Instant syncTime = Instant.now();
-        try {
-            URI uri = buildAlertsUri(source);
-            List<AlertmanagerAlertDto> dtos = restClient.get()
-                    .uri(uri)
-                    .retrieve()
-                    .body(ALERT_LIST_TYPE);
+        List<String> pool = source.resolvedBaseUrls();
+        List<String> orderedHosts = hostSelector.orderedHosts(pool);
+        List<String> errors = new ArrayList<>(orderedHosts.size());
 
-            List<AlertmanagerAlertDto> safeDtos = dtos == null ? List.of() : dtos;
-            List<AlertRecord> snapshot = safeDtos.stream()
-                    .map(dto -> alertMapper.toDomain(source.id(), dto, syncTime))
-                    .toList();
+        for (String host : orderedHosts) {
+            try {
+                URI uri = buildAlertsUri(host, source);
+                List<AlertmanagerAlertDto> dtos = restClient.get()
+                        .uri(uri)
+                        .retrieve()
+                        .body(ALERT_LIST_TYPE);
 
-            var outcome = reconciliationService.reconcile(source.id(), snapshot, syncTime);
-            statusRegistry.recordSuccess(source.id(), syncTime, snapshot.size());
-            sseBroadcaster.broadcastSyncCompleted(
-                    source.id(),
-                    outcome.upsertedCount(),
-                    outcome.resolvedCount(),
-                    SourceStatus.SyncState.OK.name()
-            );
-            log.debug("Synced source {}: {} upserted, {} resolved",
-                    source.id(), outcome.upsertedCount(), outcome.resolvedCount());
-        } catch (Exception ex) {
-            String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-            statusRegistry.recordError(source.id(), syncTime, message);
-            sseBroadcaster.broadcastSyncCompleted(source.id(), 0, 0, SourceStatus.SyncState.ERROR.name());
-            log.warn("Failed to sync source {}: {}", source.id(), message);
+                List<AlertmanagerAlertDto> safeDtos = dtos == null ? List.of() : dtos;
+                List<AlertRecord> snapshot = safeDtos.stream()
+                        .map(dto -> alertMapper.toDomain(source.id(), dto, syncTime))
+                        .toList();
+
+                hostSelector.markSuccess(pool, host);
+                var outcome = reconciliationService.reconcile(source.id(), snapshot, syncTime);
+                statusRegistry.recordSuccess(source.id(), host, syncTime, snapshot.size());
+                sseBroadcaster.broadcastSyncCompleted(
+                        source.id(),
+                        outcome.upsertedCount(),
+                        outcome.resolvedCount(),
+                        SourceStatus.SyncState.OK.name()
+                );
+                log.debug("Synced source {} via {}: {} upserted, {} resolved",
+                        source.id(), host, outcome.upsertedCount(), outcome.resolvedCount());
+                return;
+            } catch (Exception ex) {
+                String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                errors.add(host + ": " + message);
+                log.warn("Failed to sync source {} from host {}: {}", source.id(), host, message);
+            }
         }
+
+        String aggregatedError = errors.isEmpty() ? "No base URLs configured" : String.join("; ", errors);
+        statusRegistry.recordError(source.id(), syncTime, aggregatedError);
+        sseBroadcaster.broadcastSyncCompleted(source.id(), 0, 0, SourceStatus.SyncState.ERROR.name());
     }
 
-    static URI buildAlertsUri(AppProperties.AlertSourceProperties source) {
-        String base = source.baseUrl().endsWith("/")
-                ? source.baseUrl().substring(0, source.baseUrl().length() - 1)
-                : source.baseUrl();
+    static URI buildAlertsUri(String baseUrl, AppProperties.AlertSourceProperties source) {
+        String base = baseUrl.endsWith("/")
+                ? baseUrl.substring(0, baseUrl.length() - 1)
+                : baseUrl;
 
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(base + "/api/v2/alerts")
                 .queryParam("active", source.active())

@@ -60,7 +60,9 @@ app:
       enabled: true
     - id: staging-eu
       name: "Staging EU"
-      base-url: http://vmalert.example.internal:9093
+      base-urls:
+        - http://vmalert-1.example.internal:9093
+        - http://vmalert-2.example.internal:9093
       active: true
       silenced: true
       inhibited: true
@@ -69,6 +71,8 @@ app:
         - "env=staging-eu"
       enabled: false
 ```
+
+Each source supports either a single `base-url` or a list of HA replicas via `base-urls`. When multiple hosts are configured, the poller performs sticky failover: it sticks to the last responsive host and switches to the next replica in the list only if the active host fails. Sources sharing the same host list also share sticky failover state to avoid repeated timeouts.
 
 After editing `config/sources.yml`, apply changes with `docker compose restart backend` (no rebuild required).
 

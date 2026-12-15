@@ -40,6 +40,7 @@ export interface SourceStatus {
   id: string;
   name: string;
   baseUrl: string;
+  baseUrls: string[];
   enabled: boolean;
   filters: string[];
   syncState: 'PENDING' | 'OK' | 'ERROR' | 'DISABLED';

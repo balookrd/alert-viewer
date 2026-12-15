@@ -1,13 +1,16 @@
 package com.alertviewer.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Validated
 @ConfigurationProperties(prefix = "app")
@@ -53,7 +56,8 @@ public record AppProperties(
     public record AlertSourceProperties(
             @NotBlank String id,
             @NotBlank String name,
-            @NotBlank String baseUrl,
+            String baseUrl,
+            List<String> baseUrls,
             boolean active,
             boolean silenced,
             boolean inhibited,
@@ -62,7 +66,35 @@ public record AppProperties(
             boolean enabled
     ) {
         public AlertSourceProperties {
+            baseUrls = baseUrls == null ? List.of() : List.copyOf(baseUrls);
             filters = filters == null ? List.of() : List.copyOf(filters);
+        }
+
+        public List<String> resolvedBaseUrls() {
+            Set<String> normalized = new LinkedHashSet<>();
+            addNormalizedUrl(normalized, baseUrl);
+            for (String url : baseUrls) {
+                addNormalizedUrl(normalized, url);
+            }
+            return List.copyOf(normalized);
+        }
+
+        @AssertTrue(message = "At least one non-blank base-url or base-urls entry must be configured")
+        public boolean isBaseUrlConfigured() {
+            return !resolvedBaseUrls().isEmpty();
+        }
+
+        private static void addNormalizedUrl(Set<String> target, String raw) {
+            if (raw == null) {
+                return;
+            }
+            String trimmed = raw.trim();
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            }
+            if (!trimmed.isEmpty()) {
+                target.add(trimmed);
+            }
         }
     }
 }

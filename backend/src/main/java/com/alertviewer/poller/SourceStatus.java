@@ -7,6 +7,7 @@ public record SourceStatus(
         String id,
         String name,
         String baseUrl,
+        List<String> baseUrls,
         boolean enabled,
         List<String> filters,
         SyncState syncState,

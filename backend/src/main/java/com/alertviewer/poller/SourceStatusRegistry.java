@@ -18,10 +18,13 @@ public class SourceStatusRegistry {
     public SourceStatusRegistry(AppProperties properties) {
         this.properties = properties;
         for (var source : properties.sources()) {
+            List<String> resolvedUrls = source.resolvedBaseUrls();
+            String primaryUrl = resolvedUrls.isEmpty() ? source.baseUrl() : resolvedUrls.getFirst();
             statuses.put(source.id(), new SourceStatus(
                     source.id(),
                     source.name(),
-                    source.baseUrl(),
+                    primaryUrl,
+                    resolvedUrls,
                     source.enabled(),
                     source.filters(),
                     source.enabled() ? SourceStatus.SyncState.PENDING : SourceStatus.SyncState.DISABLED,
@@ -33,11 +36,12 @@ public class SourceStatusRegistry {
         }
     }
 
-    public void recordSuccess(String sourceId, Instant syncTime, int alertCount) {
+    public void recordSuccess(String sourceId, String activeBaseUrl, Instant syncTime, int alertCount) {
         statuses.computeIfPresent(sourceId, (id, current) -> new SourceStatus(
                 current.id(),
                 current.name(),
-                current.baseUrl(),
+                activeBaseUrl != null ? activeBaseUrl : current.baseUrl(),
+                current.baseUrls(),
                 current.enabled(),
                 current.filters(),
                 SourceStatus.SyncState.OK,
@@ -53,6 +57,7 @@ public class SourceStatusRegistry {
                 current.id(),
                 current.name(),
                 current.baseUrl(),
+                current.baseUrls(),
                 current.enabled(),
                 current.filters(),
                 SourceStatus.SyncState.ERROR,

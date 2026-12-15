@@ -2,7 +2,9 @@ app:
   sources:
     - id: hadoop
       name: "Hadoop"
-      base-url: http://vmalert.example.internal:9093
+      base-urls:
+        - http://vmalert-1.example.internal:9093
+        - http://vmalert-2.example.internal:9093
       active: true
       silenced: true
       inhibited: true

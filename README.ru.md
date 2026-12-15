@@ -60,7 +60,9 @@ app:
       enabled: true
     - id: staging-eu
       name: "Staging EU"
-      base-url: http://vmalert.example.internal:9093
+      base-urls:
+        - http://vmalert-1.example.internal:9093
+        - http://vmalert-2.example.internal:9093
       active: true
       silenced: true
       inhibited: true
@@ -69,6 +71,8 @@ app:
         - "env=staging-eu"
       enabled: false
 ```
+
+Для каждого источника можно указать как одиночный `base-url`, так и список HA-реплик через `base-urls`. При нескольких хостах поллер работает в режиме sticky failover: остаётся на последнем ответившем хосте и переключается на следующую реплику только при отказе текущей. Источники с одинаковым списком хостов разделяют sticky-состояние, чтобы не ловить повторные таймауты.
 
 После редактирования `config/sources.yml` достаточно перезапустить контейнер (`docker compose restart backend`) без пересборки образа.
 

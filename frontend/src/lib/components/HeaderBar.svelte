@@ -47,6 +47,22 @@
     if (times.length === 0) return null;
     return times.sort().at(-1) ?? null;
   });
+
+  function formatSourceTooltip(src: SourceStatus): string {
+    const urls = src.baseUrls && src.baseUrls.length > 0 ? src.baseUrls : [src.baseUrl];
+    if (urls.length <= 1) {
+      return src.baseUrl;
+    }
+    return `Активный хост: ${src.baseUrl}\nХосты (${urls.length}):\n${urls.join('\n')}`;
+  }
+
+  const selectedSourceTooltip = $derived.by(() => {
+    if (!selectedSourceId) {
+      return enabledSources.map((s) => `${s.name}: ${s.baseUrl}`).join('\n');
+    }
+    const found = enabledSources.find((s) => s.id === selectedSourceId);
+    return found ? formatSourceTooltip(found) : '';
+  });
 </script>
 
 <header
@@ -96,11 +112,12 @@
         value={selectedSourceId}
         onchange={(e) => onChangeSourceId(e.currentTarget.value)}
         aria-label="Выбор кластера / источника"
+        title={selectedSourceTooltip}
         class="cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-[#020617] dark:text-slate-200"
       >
         <option value="">Кластер: все ({enabledSources.length})</option>
         {#each enabledSources as src}
-          <option value={src.id}>
+          <option value={src.id} title={formatSourceTooltip(src)}>
             {src.name} [{src.syncState}]
           </option>
         {/each}
@@ -108,7 +125,7 @@
     {:else if enabledSources.length === 1}
       <span
         class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-700 dark:border-slate-700 dark:bg-[#020617] dark:text-slate-300"
-        title={enabledSources[0].baseUrl}
+        title={formatSourceTooltip(enabledSources[0])}
       >
         {enabledSources[0].name}
         <span class="text-slate-400 dark:text-slate-500">[{enabledSources[0].syncState}]</span>
