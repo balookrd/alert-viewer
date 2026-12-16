@@ -38,6 +38,27 @@ docker compose -f docker-compose.release.yml -f docker-compose.release.pg.yml up
 
 - UI и API: http://localhost:8080
 
+## Деплой в Kubernetes (Helm Chart)
+
+Готовый Helm-чарт находится в каталоге [`charts/alert-viewer`](charts/alert-viewer/Chart.yaml) (создаёт `ConfigMap`, `Deployment`, `Service`, `Ingress` и опциональный `Secret` в режиме `postgres`):
+
+```bash
+# Без БД (режим memory по умолчанию)
+helm upgrade --install alert-viewer ./charts/alert-viewer \
+  -n spnp-kafka--prod-monitoring --create-namespace \
+  -f my-values.yaml
+
+# С внешним PostgreSQL
+helm upgrade --install alert-viewer ./charts/alert-viewer \
+  -n spnp-kafka--prod-monitoring \
+  --set app.storageMode=postgres \
+  --set app.retention.enabled=true \
+  --set app.postgres.url=jdbc:postgresql://postgres:5432/alert_viewer \
+  --set app.postgres.existingSecret=alert-viewer-db
+```
+
+Все параметры описаны в [`charts/alert-viewer/values.yaml`](charts/alert-viewer/values.yaml) (`image`, `imagePullSecrets`, `ingress`, `config.sources`, `app.storageMode`, `resources`, `probes`).
+
 ## Внешняя конфигурация источников (`config/sources.yml`)
 
 Источники алертов вынесены из образа бэкенда во внешний файл [`config/sources.yml`](config/sources.yml) и монтируются в контейнер через `SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/config/sources.yml`. Можно подставить любой свой файл через `SOURCES_CONFIG`:

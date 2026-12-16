@@ -38,6 +38,27 @@ docker compose -f docker-compose.release.yml -f docker-compose.release.pg.yml up
 
 - UI & API: http://localhost:8080
 
+## Kubernetes (Helm Chart)
+
+A ready-to-use Helm chart is located in [`charts/alert-viewer`](charts/alert-viewer/Chart.yaml) (deploys `ConfigMap`, `Deployment`, `Service`, `Ingress`, and an optional `Secret` in `postgres` mode):
+
+```bash
+# Stateless mode (default, in-memory)
+helm upgrade --install alert-viewer ./charts/alert-viewer \
+  -n spnp-kafka--prod-monitoring --create-namespace \
+  -f my-values.yaml
+
+# With external PostgreSQL
+helm upgrade --install alert-viewer ./charts/alert-viewer \
+  -n spnp-kafka--prod-monitoring \
+  --set app.storageMode=postgres \
+  --set app.retention.enabled=true \
+  --set app.postgres.url=jdbc:postgresql://postgres:5432/alert_viewer \
+  --set app.postgres.existingSecret=alert-viewer-db
+```
+
+Key parameters live in [`charts/alert-viewer/values.yaml`](charts/alert-viewer/values.yaml) (`image`, `imagePullSecrets`, `ingress`, `config.sources`, `app.storageMode`, `resources`, `probes`).
+
 ## External Sources Configuration (`config/sources.yml`)
 
 Alert sources are configured outside the backend image in [`config/sources.yml`](config/sources.yml) and mounted into the container via `SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/config/sources.yml`. To use another file without rebuilding images:

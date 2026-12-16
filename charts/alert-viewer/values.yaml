@@ -1,0 +1,145 @@
+# Default values for alert-viewer.
+
+# Optional explicit namespace override for rendered resources.
+# Leave empty to use the Helm release namespace (e.g. helm upgrade --install ... -n spnp-kafka--prod-monitoring).
+namespaceOverride: ""
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+image:
+  repository: harbor.vimpelcom.ru/spnp-kafka/alert-manager
+  tag: "26.12_spnp"
+  pullPolicy: Always
+
+imagePullSecrets:
+  - name: regcred
+
+# Extra labels attached to the Deployment metadata (matches app: spnp from the reference manifest).
+deploymentLabels:
+  app: spnp
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext: {}
+
+securityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    # Keep Server-Sent Events (/api/alerts/stream) connections open and unbuffered.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  hosts:
+    - host: alert-viewer.apps.yd-m3-k21.vimpelcom.ru
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: alert-viewer-tls
+  #    hosts:
+  #      - alert-viewer.apps.yd-m3-k21.vimpelcom.ru
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1
+    memory: 1Gi
+
+# Passed as JAVA_TOOL_OPTIONS so the JVM picks it up with ENTRYPOINT ["java", "-jar", "/app/app.jar"].
+javaToolOptions: "-XX:MaxRAMPercentage=75.0"
+
+# Application runtime settings mapped to environment variables.
+app:
+  # Supported modes: "memory" (stateless, no DB) or "postgres" (full history/archive).
+  storageMode: memory
+  serverPort: 8080
+  poller:
+    interval: PT30S
+    timeout: PT10S
+    initialSync: true
+  retention:
+    enabled: false
+    archiveTtl: P90D
+    cleanupCron: "0 0 * * * *"
+  # Used only when app.storageMode is "postgres".
+  postgres:
+    url: jdbc:postgresql://postgres:5432/alert_viewer
+    user: alert_viewer
+    # Ignored if existingSecret is set.
+    password: ""
+    # Name of a pre-existing Secret containing the DB password.
+    existingSecret: ""
+    existingSecretPasswordKey: db-password
+
+# Extra environment variables passed directly to the container.
+extraEnv: []
+
+# External sources.yml configuration mounted at /config/sources.yml.
+config:
+  # If set, skips creating a ConfigMap and mounts this existing ConfigMap instead.
+  existingConfigMap: ""
+  mountPath: /config/sources.yml
+  # Rendered into sources.yml inside the ConfigMap when existingConfigMap is empty.
+  sources:
+    app:
+      # Optional global configuration for the "Instance / Env" column:
+      # instance-column:
+      #   title: "Instance / Env"
+      #   primary: [instance, host, pod]
+      #   secondary: [env, namespace]
+      sources:
+        - id: hadoop
+          name: "Hadoop"
+          base-urls:
+            - http://vmalert-1.example.internal:9093
+            - http://vmalert-2.example.internal:9093
+          active: true
+          silenced: true
+          inhibited: true
+          unprocessed: false
+          filters:
+            - "env=hadoop-prod"
+          enabled: false
+
+probes:
+  startup:
+    enabled: true
+    path: /actuator/health
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 30
+  readiness:
+    enabled: true
+    path: /actuator/health
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  liveness:
+    enabled: true
+    path: /actuator/health
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

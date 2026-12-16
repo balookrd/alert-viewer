@@ -1,0 +1,6 @@
+apiVersion: v2
+name: alert-viewer
+description: Helm chart for deploying Alert Viewer (VictoriaMetrics / Alertmanager alerts dashboard)
+type: application
+version: 0.1.0
+appVersion: "26.12_spnp"

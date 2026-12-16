@@ -1,0 +1,12 @@
+{{- if not .Values.config.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "alert-viewer.configMapName" . }}
+  namespace: {{ include "alert-viewer.namespace" . }}
+  labels:
+    {{- include "alert-viewer.labels" . | nindent 4 }}
+data:
+  sources.yml: |
+{{- toYaml .Values.config.sources | nindent 4 }}
+{{- end }}
