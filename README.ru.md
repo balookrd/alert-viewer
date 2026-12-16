@@ -6,7 +6,7 @@
 
 ## Архитектура
 
-- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Flyway, PostgreSQL 16 (`JSONB` + `GIN` + `tsvector`), pull-поллер `/api/v2/alerts`, SSE-поток (`/api/alerts/stream`), фоновая очистка архива (retention). Поддерживает режим без базы данных (`STORAGE_MODE=memory`), в котором отключаются автоконфигурации JDBC/Flyway, а в памяти хранится только текущий снимок активных алертов.
+- **Backend (`backend/`)**: Java 21, Spring Boot 3.5, Flyway, PostgreSQL 19 (`JSONB` + `GIN` + `tsvector`), pull-поллер `/api/v2/alerts`, SSE-поток (`/api/alerts/stream`), фоновая очистка архива (retention). Поддерживает режим без базы данных (`STORAGE_MODE=memory`), в котором отключаются автоконфигурации JDBC/Flyway, а в памяти хранится только текущий снимок активных алертов.
 - **Frontend (`frontend/`)**: Svelte 5, TypeScript, Vite, Tailwind CSS. Верхняя половина экрана — активные и `suppressed` алерты с живой длительностью; нижняя половина — поиск по архиву; боковая панель деталей — `labels`, `annotations`, `silencedBy` и ссылка `generatorURL`. При `historyEnabled = false` (режим `memory`) панель истории и переключатель раскладки скрываются, а активные алерты занимают весь экран.
 
 ## Быстрый запуск (Docker Compose)

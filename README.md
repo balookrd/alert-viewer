@@ -6,7 +6,7 @@ Web application for polling alerts from VictoriaMetrics / Alertmanager (`/api/v2
 
 ## Architecture
 
-- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Flyway, PostgreSQL 16 (`JSONB` + `GIN` + `tsvector`), scheduled pull-poller for `/api/v2/alerts`, SSE stream (`/api/alerts/stream`), archive retention job. Supports a database-free `memory` storage mode (`STORAGE_MODE=memory`) that disables JDBC/Flyway auto-configuration and keeps only the latest snapshot in memory.
+- **Backend (`backend/`)**: Java 21, Spring Boot 3.5, Flyway, PostgreSQL 19 (`JSONB` + `GIN` + `tsvector`), scheduled pull-poller for `/api/v2/alerts`, SSE stream (`/api/alerts/stream`), archive retention job. Supports a database-free `memory` storage mode (`STORAGE_MODE=memory`) that disables JDBC/Flyway auto-configuration and keeps only the latest snapshot in memory.
 - **Frontend (`frontend/`)**: Svelte 5, TypeScript, Vite, Tailwind CSS. Top pane displays active/suppressed alerts with live duration; bottom pane displays searchable archive history; slide-over drawer shows full labels, annotations, `silencedBy`, and `generatorURL`. When `historyEnabled` is `false` (`memory` mode), the archive pane and layout switcher are hidden and active alerts occupy the full viewport.
 
 ## Quick Start (Docker Compose)

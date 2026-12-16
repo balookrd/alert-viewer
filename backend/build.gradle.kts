@@ -3,7 +3,7 @@ import java.time.ZoneOffset
 
 plugins {
     java
-    id("org.springframework.boot") version "3.4.2"
+    id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -54,6 +54,8 @@ java {
 }
 
 extra["testcontainers.version"] = "1.21.4"
+extra["flyway.version"] = "13.14.0"
+extra["postgresql.version"] = "42.7.15"
 
 repositories {
     mavenCentral()
